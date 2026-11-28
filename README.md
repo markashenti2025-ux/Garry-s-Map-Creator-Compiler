@@ -28,6 +28,7 @@ Grab **GMCC.exe** from the [Releases](../../releases) page and run it. No instal
 - Your own pictures from the Assets tab get turned into real textures and packed inside the map
 - Map icons for Garry's Mod's map list, from a picture, a screenshot or a GMC-style icon
 - Remembers your compiled maps so you can update them later
+- **Upload to Workshop** button: packs your map and uploads it (or updates it) on the Steam Workshop, with its icon as the Workshop picture
 - Hardy is here too
 
 - Dupes and constraints (welds, ropes, elastics, ball sockets, sliders, no-collides) are packed into the map and rebuilt when it loads, the same way Map Creator does it

@@ -87,6 +87,8 @@ function renderMaps() {
       <span class="acts">
         ${m.status !== "nosave" ? `<button class="btn small" data-a="update" data-m="${esc(m.map)}">${m.status === "changed" ? "Update" : m.status === "missing" ? "Compile again" : "Recompile"}</button>` : ""}
         <button class="btn small" data-a="icon" data-m="${esc(m.map)}">Change icon</button>
+        ${m.status !== "missing" ? `<button class="btn small steam" data-a="workshop" data-m="${esc(m.map)}"><img src="img/steam.png" alt="">${m.workshopId ? "Update on Workshop" : "Upload to Workshop"}</button>` : ""}
+        ${m.workshopId ? `<button class="btn small" data-a="wsview" data-m="${esc(m.map)}">View</button>` : ""}
         <button class="btn small" data-a="remove" data-m="${esc(m.map)}">Remove</button>
       </span>
     </div>`).join("");
@@ -133,13 +135,7 @@ $("mapName").addEventListener("input", () => { clearTimeout(nameTimer); nameTime
 async function startCompile(save, map, quality, ground, icon) {
   const r = await api("compile", save, map, quality, ground, icon);
   if (!r.ok) { hardySay(r.error || "Couldn't start compiling.", "worried"); return; }
-  logLen = 0;
-  $("pLog").textContent = "";
-  $("pTitle").textContent = "Compiling " + map;
-  $("pBar").classList.remove("fail");
-  hide("pResult"); hide("bClose"); hide("bOpenMaps"); hide("bLogs"); show("bCancel"); $("bCancel").disabled = false;
-  $("pLogBox").open = false;
-  show("mProgress");
+  openProgress("Compiling " + map, ["Save → map file", "Walls (vbsp)", "Visibility (vvis)", "Lighting (vrad)"]);
   hardySay("Compiling! The lighting step takes the longest, so grab a snack.", "think");
   poll();
 }
@@ -149,6 +145,18 @@ $("bCompile").onclick = () => {
   const icon = chosenIcon === "auto" ? "auto" : chosenIcon ? chosenIcon.path : null;
   startCompile(selected, $("mapName").value, $("quality").value, $("ground").checked, icon);
 };
+
+function openProgress(title, steps) {
+  logLen = 0;
+  $("pLog").textContent = "";
+  $("pTitle").textContent = title;
+  $("pSteps").style.gridTemplateColumns = "repeat(" + steps.length + ", 1fr)";
+  $("pSteps").innerHTML = steps.map((s, i) => `<span data-s="${i + 1}">${esc(s)}</span>`).join("");
+  $("pBar").classList.remove("fail");
+  hide("pResult"); hide("bClose"); hide("bOpenMaps"); hide("bLogs"); hide("bWsOpen"); show("bCancel"); $("bCancel").disabled = false;
+  $("pLogBox").open = false;
+  show("mProgress");
+}
 
 async function poll() {
   const p = await api("progress", logLen);
@@ -176,7 +184,14 @@ function finishCompile(p) {
   hide("bCancel"); show("bClose");
   const box = $("pResultBox");
   let html = "";
-  if (p.ok) {
+  if (p.ok && p.kind === "workshop") {
+    $("pTitle").textContent = "It's on the Workshop!";
+    html = p.workshopId
+      ? `<b>${esc(p.map)} is on the Steam Workshop.</b><br>Open its page to check the visibility (Public / Friends / Hidden), add a description and screenshots.`
+      : `<b>${esc(p.map)} was uploaded.</b>`;
+    if (p.workshopId) { show("bWsOpen"); $("bWsOpen").onclick = () => api("open_url", "https://steamcommunity.com/sharedfiles/filedetails/?id=" + p.workshopId); }
+    hardySay("You're published! Go share the link with your friends!", "love");
+  } else if (p.ok) {
     $("pTitle").textContent = "Done!";
     html = `<b>maps/${esc(p.map)}.bsp is ready.</b><br>In Garry's Mod, start a new game and pick <b>${esc(p.map)}</b>, or type <code>map ${esc(p.map)}</code> in the console.`;
     show("bOpenMaps");
@@ -190,7 +205,7 @@ function finishCompile(p) {
       html += '<p class="note">The log below has the details. If you\'re stuck, send a screenshot of it.</p>';
       $("pLogBox").open = true;
       show("bLogs");
-      hardySay("Uh oh. Check the log in the window - the first error is usually the important one.", "worried");
+      hardySay(p.kind === "workshop" ? "The upload didn't work. Is Steam open?" : "Uh oh. Check the log in the window - the first error is usually the important one.", "worried");
     } else hardySay("Okay, stopped.", "sleepy");
   }
   if (p.warnings.length) html += '<p style="margin:8px 0 0"><b>Skipped / changed:</b></p><ul>' + p.warnings.map((w) => `<li>${esc(w)}</li>`).join("") + "</ul>";
@@ -225,11 +240,49 @@ async function mapAction(a, map) {
   } else if (a === "icon") {
     iconFor = map;
     openIconPicker();
+  } else if (a === "workshop") {
+    openWorkshop(map);
+  } else if (a === "wsview") {
+    api("open_url", "https://steamcommunity.com/sharedfiles/filedetails/?id=" + m.workshopId);
   } else if (a === "remove") {
     const r = await confirmBox("Remove " + map + "?", "Take this map off GMCC's list?", "Also delete maps/" + map + ".bsp and its icon");
     if (r.yes) { await api("forget_map", map, r.check); refresh(); }
   }
 }
+
+// ------------------------------------------------------------ Steam Workshop
+let wsMap = null;
+async function openWorkshop(map) {
+  wsMap = map;
+  const w = await api("workshop_info", map);
+  $("wTitle").textContent = w.id ? "Update " + map + " on the Workshop" : "Upload " + map + " to the Workshop";
+  $("wName").value = w.title;
+  $("wIcon").src = w.icon || "img/g.png";
+  $("wChangesRow").hidden = !w.id;
+  $("wChanges").value = "";
+  $("wErr").textContent = w.tools ? "" : "Couldn't find gmad.exe / gmpublish.exe in Garry's Mod's bin folder.";
+  $("wGo").disabled = !w.tools;
+  $("wGo").lastChild.textContent = w.id ? "Update on Workshop" : "Upload to Workshop";
+  const box = $("wTags");
+  box.innerHTML = w.allTags.map((t) => `<label class="${w.tags.includes(t) ? "on" : ""}"><input type="checkbox" value="${t}"${w.tags.includes(t) ? " checked" : ""}>${t}</label>`).join("");
+  box.querySelectorAll("input").forEach((cb) => (cb.onchange = () => {
+    const on = [...box.querySelectorAll("input:checked")];
+    if (on.length > 2) cb.checked = false; // the Workshop allows 2
+    box.querySelectorAll("label").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked));
+  }));
+  show("mWorkshop");
+  hardySay(w.id ? "Updating your map? Write what changed so people know!" : "Ooh, going public! Make sure Steam is open.", "wow");
+}
+$("wCancel").onclick = () => hide("mWorkshop");
+$("wGo").onclick = async () => {
+  const tags = [...$("wTags").querySelectorAll("input:checked")].map((c) => c.value);
+  const r = await api("workshop_upload", wsMap, $("wName").value, tags, $("wChanges").value);
+  if (!r.ok) { $("wErr").textContent = r.error; return; }
+  hide("mWorkshop");
+  openProgress("Uploading " + wsMap, ["Pack (gmad)", "Upload to Steam (gmpublish)"]);
+  hardySay("Uploading to Steam... this depends on your internet.", "think");
+  poll();
+};
 
 // ------------------------------------------------------------ icons
 async function useIcon(pick) {

@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.0"
+VERSION = "1.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -105,7 +105,8 @@ class Api:
                 except OSError:
                     pass
             maps.append({"map": name, "save": m.get("save"), "compiled": m.get("compiled", 0), "quality": m.get("quality", "normal"),
-                         "ground": m.get("ground", False), "status": status, "icon": icon, "warnings": m.get("warnings", [])})
+                         "ground": m.get("ground", False), "status": status, "icon": icon, "warnings": m.get("warnings", []),
+                         "workshopId": m.get("workshop_id")})
         for s in saves:
             s["compiledAs"] = [m["map"] for m in maps if m["save"] == s["name"]]
         return {"version": VERSION, "gmod": gm, "tools": bool(tools) or self._fake, "saves": saves, "maps": maps,
@@ -269,7 +270,7 @@ class Api:
                 return {"ok": False, "error": "Type a map name."}
             if quality not in gmod.QUALITY:
                 quality = "normal"
-            self._job = {"save": save_name, "map": n, "quality": quality, "stage": "Getting ready...", "step": 0, "pct": 0, "log": [],
+            self._job = {"kind": "compile", "save": save_name, "map": n, "quality": quality, "stage": "Getting ready...", "step": 0, "pct": 0, "log": [],
                         "done": False, "ok": False, "error": "", "tips": [], "warnings": [], "started": time.time(), "cancel": False}
             threading.Thread(target=self._compile, args=(gm, save_name, n, quality, bool(ground), icon), daemon=True).start()
             return {"ok": True}
@@ -411,6 +412,139 @@ class Api:
             j.update(error="Something went wrong: %s" % e, stage="Something went wrong.")
         finally:
             j["done"] = True
+
+    # ------------------------------------------------------------ Steam Workshop
+    def workshop_info(self, mapname):
+        m = self._cfg.get("maps", {}).get(mapname) or {}
+        gm = self._gm()
+        icon = ""
+        tp = gmod.thumb_path(gm, mapname) if gm else ""
+        if tp and os.path.isfile(tp):
+            icon = _data_url(Image.open(tp).convert("RGB").resize((160, 160), Image.LANCZOS), "JPEG")
+        pretty = re.sub(r"^mc_", "", mapname).replace("_", " ").strip().title() or mapname
+        return {"map": mapname, "id": m.get("workshop_id"), "title": m.get("workshop_title") or pretty,
+                "tags": m.get("workshop_tags") or ["build", "fun"], "allTags": gmod.WORKSHOP_TAGS, "icon": icon,
+                "tools": bool(gm and gmod.find_tool(gm, "gmad.exe") and gmod.find_tool(gm, "gmpublish.exe")) or self._fake}
+
+    def workshop_upload(self, mapname, title, tags, changes=""):
+        with self._lock:
+            if self._job and not self._job.get("done"):
+                return {"ok": False, "error": "Busy with something else - wait for it to finish."}
+            gm = self._gm()
+            if not gm:
+                return {"ok": False, "error": "Garry's Mod folder isn't set."}
+            bsp = os.path.join(gmod.maps_dir(gm), mapname + ".bsp")
+            if not os.path.isfile(bsp):
+                return {"ok": False, "error": "maps/%s.bsp isn't there. Compile it first." % mapname}
+            title = (title or "").strip()[:120] or mapname
+            tags = [t for t in (tags or []) if t in gmod.WORKSHOP_TAGS][:2] or ["build"]
+            self._job = {"kind": "workshop", "map": mapname, "stage": "Getting ready...", "step": 0, "pct": 0, "log": [], "done": False, "ok": False,
+                         "error": "", "tips": [], "warnings": [], "started": time.time(), "cancel": False, "workshopId": None}
+            threading.Thread(target=self._upload, args=(gm, mapname, title, tags, (changes or "").strip()), daemon=True).start()
+            return {"ok": True}
+
+    def _upload(self, gm, mapname, title, tags, changes):
+        j = self._job
+        try:
+            m = self._cfg.setdefault("maps", {}).setdefault(mapname, {})
+            wid = m.get("workshop_id")
+            work = os.path.join(gmod.config_dir(), "workshop", mapname)
+            folder = os.path.join(work, "addon")
+            shutil.rmtree(folder, ignore_errors=True)
+            os.makedirs(os.path.join(folder, "maps", "thumb"), exist_ok=True)
+
+            # 1. an addon folder: addon.json + the map + its icon
+            j.update(stage="Packing the map into a Workshop addon (gmad)...", step=1, pct=10)
+            shutil.copyfile(os.path.join(gmod.maps_dir(gm), mapname + ".bsp"), os.path.join(folder, "maps", mapname + ".bsp"))
+            tp = gmod.thumb_path(gm, mapname)
+            if not os.path.isfile(tp):
+                self.set_icon(mapname, "auto")
+            icon_img = Image.open(tp).convert("RGB") if os.path.isfile(tp) else make_auto_icon(mapname)
+            icon_img.resize((256, 256), Image.LANCZOS).save(os.path.join(folder, "maps", "thumb", mapname + ".png"))
+            with open(os.path.join(folder, "addon.json"), "w", encoding="utf-8") as fh:
+                import json as _json
+                _json.dump({"title": title, "type": "map", "tags": tags, "ignore": ["*.psd", "*.vcproj", "*.svn*"]}, fh, indent=1)
+            # the Workshop picture: a 512x512 .jpg
+            icon_jpg = os.path.join(work, "workshop_icon.jpg")
+            icon_img.resize((512, 512), Image.LANCZOS).save(icon_jpg, "JPEG", quality=90)
+            gma = os.path.join(work, mapname + ".gma")
+
+            if self._fake:
+                for k in range(5):
+                    time.sleep(0.2)
+                    self._log("gmad (pretend) %d..." % k)
+                with open(gma, "wb") as fh:
+                    fh.write(b"GMAD")
+            else:
+                gmad = gmod.find_tool(gm, "gmad.exe")
+                if not gmad:
+                    raise vmf.ExportError("Couldn't find gmad.exe in Garry's Mod's bin folder.")
+                code = gmod.run_tool(gmad, ["create", "-folder", folder, "-out", gma], work, self._log, lambda: j["cancel"])
+                if code != 0 or not os.path.isfile(gma):
+                    raise vmf.ExportError("gmad couldn't pack the map.")
+
+            # 2. upload with gmpublish (Steam has to be running and signed in)
+            j.update(stage=("Updating it on the Workshop (gmpublish)..." if wid else "Uploading it to the Workshop (gmpublish)...") + " Steam has to be open.", step=2, pct=45)
+            out_lines = []
+
+            def grab(line):
+                out_lines.append(line)
+                self._log(line)
+            if self._fake:
+                for k in range(6):
+                    time.sleep(0.25)
+                    grab("Uploading (pretend)... %d%%" % (k * 20))
+                    j["pct"] = 45 + k * 9
+                if not wid:
+                    grab("UID: 1234567890")
+                code = 0
+            else:
+                gmp = gmod.find_tool(gm, "gmpublish.exe")
+                if not gmp:
+                    raise vmf.ExportError("Couldn't find gmpublish.exe in Garry's Mod's bin folder.")
+                if wid:
+                    args = ["update", "-addon", gma, "-id", str(wid)]
+                    if changes:
+                        args += ["-changes", changes]
+                else:
+                    args = ["create", "-addon", gma, "-icon", icon_jpg]
+                code = gmod.run_tool(gmp, args, work, grab, lambda: j["cancel"])
+            text = "\n".join(out_lines)
+            if j["cancel"]:
+                raise vmf.ExportError("Cancelled.")
+            if code != 0 or re.search(r"\b(error|failed|couldn't|could not)\b", text, re.I) and not re.search(r"UID:\s*\d+|success", text, re.I):
+                tips = []
+                if re.search(r"steam", text, re.I):
+                    tips.append("Make sure Steam is open and you're signed in, then try again.")
+                if re.search(r"icon", text, re.I):
+                    tips.append("The Workshop picture couldn't be used. Try picking a different map icon.")
+                if not tips:
+                    tips.append("Make sure Steam is open and you're signed in. The log below has the details.")
+                j["tips"] = tips
+                raise vmf.ExportError("The upload didn't go through.")
+            if not wid:
+                mm = re.search(r"UID:\s*(\d+)", text) or re.search(r"\b(\d{8,})\b", text)
+                if mm:
+                    wid = mm.group(1)
+                else:
+                    j["warnings"].append("Uploaded, but GMCC couldn't read the Workshop ID. Find it in your Workshop items and use Update from there.")
+            m.update(workshop_id=wid, workshop_title=title, workshop_tags=tags, workshop_uploaded=time.time())
+            gmod.save_config(self._cfg)
+            j.update(stage="Done! It's on the Workshop.", pct=100, ok=True, workshopId=wid)
+        except vmf.ExportError as e:
+            j.update(error=str(e), stage=str(e))
+        except Exception as e:
+            self._log(traceback.format_exc())
+            j.update(error="Something went wrong: %s" % e, stage="Something went wrong.")
+        finally:
+            j["done"] = True
+
+    def open_url(self, url):
+        if not re.match(r"^https://steamcommunity\.com/|^https://github\.com/", url or ""):
+            return False
+        import webbrowser
+        webbrowser.open(url)
+        return True
 
     def _fake_tool(self, tool, work, mapname, on_prog):
         """For testing the window without Garry's Mod: pretends to compile."""

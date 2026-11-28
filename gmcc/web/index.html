@@ -145,10 +145,11 @@
       <div id="pResult" hidden>
         <div class="result" id="pResultBox"></div>
       </div>
-      <details id="pLogBox"><summary>Show the compile log</summary><pre id="pLog"></pre></details>
+      <details id="pLogBox"><summary>Show the log</summary><pre id="pLog"></pre></details>
       <div class="btnrow">
         <button class="btn" id="bLogs" hidden>Open log folder</button>
         <button class="btn" id="bOpenMaps" hidden>Open maps folder</button>
+        <button class="btn steam" id="bWsOpen" hidden><img src="img/steam.png" alt="">Open on the Workshop</button>
         <button class="btn" id="bCancel">Cancel</button>
         <button class="btn primary" id="bClose" hidden>OK</button>
       </div>
@@ -167,6 +168,32 @@
       <div class="btnrow">
         <button class="btn" id="bShotsFolder">Open screenshots folder</button>
         <button class="btn primary" id="bIconCancel">Close</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="mWorkshop" hidden>
+  <section class="win dlg wide">
+    <div class="bar steambar"><img src="img/steam.png" alt=""><span id="wTitle">Upload to the Steam Workshop</span></div>
+    <div class="body">
+      <div class="wsgrid">
+        <img id="wIcon" class="wsicon" alt="Workshop picture">
+        <div class="rows">
+          <label class="row" for="wName"><span>Title</span><span class="field"><input id="wName" maxlength="120" spellcheck="false"></span></label>
+          <div class="row"><span>Tags</span><span class="tags" id="wTags"></span></div>
+          <p class="note">Pick up to 2 tags. The picture is your map icon (change it with Change icon).</p>
+          <label class="row" for="wChanges" id="wChangesRow"><span>What changed</span><span class="field"><input id="wChanges" maxlength="200" placeholder="Bigger house, new secret room..."></span></label>
+        </div>
+      </div>
+      <div class="result wsnote">
+        <img src="img/steam.png" alt="" class="tiny">
+        <span><b>Steam has to be open</b> and signed in. GMCC packs your map with Garry's Mod's own tools (gmad + gmpublish) and uploads it to your Workshop.</span>
+      </div>
+      <p class="note err" id="wErr"></p>
+      <div class="btnrow">
+        <button class="btn" id="wCancel">Cancel</button>
+        <button class="btn steam" id="wGo"><img src="img/steam.png" alt="">Upload to Workshop</button>
       </div>
     </div>
   </section>

@@ -112,6 +112,19 @@ def tools_dir(gmod):
     return ""
 
 
+def find_tool(gmod, name):
+    """gmad.exe / gmpublish.exe live in Garry's Mod's bin folder (sometimes bin/win64)."""
+    root = os.path.normpath(os.path.join(gmod, ".."))
+    for d in (os.path.join(root, "bin"), os.path.join(root, "bin", "win64")):
+        p = os.path.join(d, name)
+        if os.path.isfile(p):
+            return p
+    return ""
+
+
+WORKSHOP_TAGS = ["build", "fun", "scenic", "roleplay", "realism", "movie", "cartoon", "comic", "water"]
+
+
 # ---------------------------------------------------------------- saves
 def saves_dir(gmod): return os.path.join(gmod, "data", "mapcreator")
 def maps_dir(gmod): return os.path.join(gmod, "maps")
