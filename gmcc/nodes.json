@@ -1,0 +1,1043 @@
+{
+ "auto": {
+  "class": "mc_point",
+  "ent": "logic_auto",
+  "outputs": [
+   "OnMapSpawn"
+  ],
+  "props": {}
+ },
+ "button": {
+  "class": "mc_button",
+  "props": {
+   "label": {
+    "def": "",
+    "type": "string"
+   },
+   "once": {
+    "def": "false",
+    "type": "bool"
+   }
+  }
+ },
+ "camera": {
+  "class": "mc_camera",
+  "props": {
+   "fov": {
+    "def": "75",
+    "type": "number"
+   }
+  }
+ },
+ "checkpoint": {
+  "class": "mc_point",
+  "props": {
+   "radius": {
+    "def": "64",
+    "type": "number"
+   }
+  }
+ },
+ "counter": {
+  "class": "mc_point",
+  "ent": "math_counter",
+  "inputs": {
+   "add": [
+    "Add",
+    "1"
+   ],
+   "fire": [
+    "Add",
+    "1"
+   ],
+   "off": [
+    "Disable",
+    ""
+   ],
+   "on": [
+    "Enable",
+    ""
+   ],
+   "reset": [
+    "SetValue",
+    "0"
+   ]
+  },
+  "outputs": [
+   "OnHitMax"
+  ],
+  "props": {
+   "max": {
+    "def": "3",
+    "type": "number"
+   }
+  }
+ },
+ "dest": {
+  "class": "mc_point",
+  "ent": "info_teleport_destination",
+  "props": {}
+ },
+ "door": {
+  "class": "prop_door_rotating",
+  "props": {
+   "autoclose": {
+    "def": "true",
+    "type": "bool"
+   },
+   "locked": {
+    "def": "false",
+    "type": "bool"
+   },
+   "speed": {
+    "def": "100",
+    "type": "number"
+   }
+  }
+ },
+ "door_metal": {
+  "class": "prop_door_rotating",
+  "props": {
+   "autoclose": {
+    "def": "true",
+    "type": "bool"
+   },
+   "locked": {
+    "def": "false",
+    "type": "bool"
+   },
+   "speed": {
+    "def": "100",
+    "type": "number"
+   }
+  }
+ },
+ "explosion": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "env_explosion",
+  "inputs": {
+   "fire": [
+    "Explode",
+    ""
+   ],
+   "on": [
+    "Explode",
+    ""
+   ],
+   "toggle": [
+    "Explode",
+    ""
+   ]
+  },
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "hurt": {
+    "def": "true",
+    "type": "bool"
+   },
+   "power": {
+    "def": "100",
+    "type": "number"
+   },
+   "radius": {
+    "def": "256",
+    "type": "number"
+   }
+  }
+ },
+ "fade": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "env_fade",
+  "inputs": {
+   "fire": [
+    "Fade",
+    ""
+   ],
+   "on": [
+    "Fade",
+    ""
+   ],
+   "toggle": [
+    "Fade",
+    ""
+   ]
+  },
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "color": {
+    "def": "0 0 0",
+    "type": "color"
+   },
+   "dur": {
+    "def": "1",
+    "type": "number"
+   },
+   "fadein": {
+    "def": "false",
+    "type": "bool"
+   },
+   "hold": {
+    "def": "1",
+    "type": "number"
+   }
+  }
+ },
+ "fire": {
+  "class": "mc_point",
+  "ent": "env_fire",
+  "inputs": {
+   "off": [
+    "Extinguish",
+    ""
+   ],
+   "on": [
+    "StartFire",
+    ""
+   ],
+   "toggle": [
+    "StartFire",
+    ""
+   ]
+  },
+  "props": {
+   "hurt": {
+    "def": "true",
+    "type": "bool"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "size": {
+    "def": "64",
+    "type": "number"
+   },
+   "smoke": {
+    "def": "true",
+    "type": "bool"
+   }
+  }
+ },
+ "fog": {
+  "class": "mc_point",
+  "ent": "env_fog_controller",
+  "props": {
+   "color": {
+    "def": "150 160 170",
+    "type": "color"
+   },
+   "density": {
+    "def": "0.9",
+    "type": "number"
+   },
+   "endd": {
+    "def": "2500",
+    "type": "number"
+   },
+   "start": {
+    "def": "200",
+    "type": "number"
+   }
+  }
+ },
+ "gibs": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "env_shooter",
+  "inputs": {
+   "fire": [
+    "Shoot",
+    ""
+   ],
+   "on": [
+    "Shoot",
+    ""
+   ],
+   "toggle": [
+    "Shoot",
+    ""
+   ]
+  },
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "count": {
+    "def": "8",
+    "type": "number"
+   },
+   "mdl": {
+    "def": "models/gibs/hgibs.mdl",
+    "type": "choice"
+   },
+   "speed": {
+    "def": "300",
+    "type": "number"
+   }
+  }
+ },
+ "glow": {
+  "class": "mc_point",
+  "ent": "env_sprite",
+  "inputs": {
+   "off": [
+    "HideSprite",
+    ""
+   ],
+   "on": [
+    "ShowSprite",
+    ""
+   ],
+   "toggle": [
+    "ToggleSprite",
+    ""
+   ]
+  },
+  "props": {
+   "color": {
+    "def": "255 200 120",
+    "type": "color"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "scale": {
+    "def": "0.5",
+    "type": "number"
+   }
+  }
+ },
+ "items": {
+  "class": "mc_point",
+  "props": {
+   "item": {
+    "def": "item_healthkit",
+    "type": "choice"
+   },
+   "respawn": {
+    "def": "15",
+    "type": "number"
+   }
+  }
+ },
+ "laser": {
+  "class": "mc_point",
+  "ent": "env_laser",
+  "inputs": {
+   "off": [
+    "TurnOff",
+    ""
+   ],
+   "on": [
+    "TurnOn",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "props": {
+   "color": {
+    "def": "255 40 40",
+    "type": "color"
+   },
+   "dps": {
+    "def": "0",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "target": {
+    "def": "",
+    "type": "string"
+   },
+   "width": {
+    "def": "2",
+    "type": "number"
+   }
+  }
+ },
+ "light": {
+  "class": "mc_light",
+  "props": {
+   "brightness": {
+    "def": "3",
+    "type": "number"
+   },
+   "color": {
+    "def": "255 230 200",
+    "type": "color"
+   },
+   "flicker": {
+    "def": "false",
+    "type": "bool"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "radius": {
+    "def": "400",
+    "type": "number"
+   }
+  }
+ },
+ "loadout": {
+  "class": "mc_point",
+  "ent": "game_player_equip",
+  "props": {
+   "strip": {
+    "def": "true",
+    "type": "bool"
+   },
+   "weapons": {
+    "def": "weapon_crowbar weapon_physcannon weapon_pistol",
+    "type": "string"
+   }
+  }
+ },
+ "mirror": {
+  "class": "mc_mirror",
+  "props": {
+   "tint": {
+    "def": "255 255 255",
+    "type": "color"
+   }
+  }
+ },
+ "music": {
+  "class": "mc_point",
+  "props": {
+   "auto": {
+    "def": "true",
+    "type": "bool"
+   },
+   "custom": {
+    "def": "",
+    "type": "string"
+   },
+   "loop": {
+    "def": "true",
+    "type": "bool"
+   },
+   "track": {
+    "def": "music/HL2_song31.mp3",
+    "type": "choice"
+   },
+   "volume": {
+    "def": "0.6",
+    "type": "number"
+   }
+  }
+ },
+ "particle": {
+  "class": "mc_point",
+  "ent": "info_particle_system",
+  "inputs": {
+   "off": [
+    "Stop",
+    ""
+   ],
+   "on": [
+    "Start",
+    ""
+   ],
+   "toggle": [
+    "Start",
+    ""
+   ]
+  },
+  "props": {
+   "custom": {
+    "def": "",
+    "type": "string"
+   },
+   "effect": {
+    "def": "fire_large_01",
+    "type": "choice"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "pcf": {
+    "def": "",
+    "type": "string"
+   }
+  }
+ },
+ "physblast": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "env_physexplosion",
+  "inputs": {
+   "fire": [
+    "Explode",
+    ""
+   ],
+   "on": [
+    "Explode",
+    ""
+   ],
+   "toggle": [
+    "Explode",
+    ""
+   ]
+  },
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "hurt": {
+    "def": "false",
+    "type": "bool"
+   },
+   "power": {
+    "def": "300",
+    "type": "number"
+   },
+   "radius": {
+    "def": "300",
+    "type": "number"
+   }
+  }
+ },
+ "projected": {
+  "class": "mc_point",
+  "ent": "env_projectedtexture",
+  "inputs": {
+   "off": [
+    "TurnOff",
+    ""
+   ],
+   "on": [
+    "TurnOn",
+    ""
+   ],
+   "toggle": [
+    "TurnOn",
+    ""
+   ]
+  },
+  "props": {
+   "bright": {
+    "def": "400",
+    "type": "number"
+   },
+   "color": {
+    "def": "255 240 220",
+    "type": "color"
+   },
+   "dist": {
+    "def": "900",
+    "type": "number"
+   },
+   "fov": {
+    "def": "70",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   }
+  }
+ },
+ "random": {
+  "class": "mc_point",
+  "props": {}
+ },
+ "relay": {
+  "class": "mc_point",
+  "ent": "logic_relay",
+  "inputs": {
+   "fire": [
+    "Trigger",
+    ""
+   ],
+   "off": [
+    "Disable",
+    ""
+   ],
+   "on": [
+    "Enable",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "outDelay": true,
+  "outputs": [
+   "OnTrigger"
+  ],
+  "props": {
+   "delay": {
+    "def": "1",
+    "type": "number"
+   }
+  }
+ },
+ "screen": {
+  "class": "mc_screen",
+  "props": {
+   "camera": {
+    "def": "",
+    "type": "string"
+   }
+  }
+ },
+ "shake": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "env_shake",
+  "inputs": {
+   "fire": [
+    "StartShake",
+    ""
+   ],
+   "off": [
+    "StopShake",
+    ""
+   ],
+   "on": [
+    "StartShake",
+    ""
+   ],
+   "toggle": [
+    "StartShake",
+    ""
+   ]
+  },
+  "props": {
+   "amp": {
+    "def": "8",
+    "type": "number"
+   },
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "dur": {
+    "def": "3",
+    "type": "number"
+   },
+   "global": {
+    "def": "false",
+    "type": "bool"
+   },
+   "radius": {
+    "def": "1000",
+    "type": "number"
+   }
+  }
+ },
+ "sign": {
+  "class": "mc_sign",
+  "props": {
+   "bg": {
+    "def": "true",
+    "type": "bool"
+   },
+   "color": {
+    "def": "255 255 255",
+    "type": "color"
+   },
+   "size": {
+    "def": "0.5",
+    "type": "number"
+   },
+   "text": {
+    "def": "Hello!",
+    "type": "string"
+   }
+  }
+ },
+ "smoke": {
+  "class": "mc_point",
+  "ent": "env_smokestack",
+  "inputs": {
+   "off": [
+    "TurnOff",
+    ""
+   ],
+   "on": [
+    "TurnOn",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "props": {
+   "color": {
+    "def": "70 70 70",
+    "type": "color"
+   },
+   "endsize": {
+    "def": "70",
+    "type": "number"
+   },
+   "height": {
+    "def": "200",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "rate": {
+    "def": "20",
+    "type": "number"
+   },
+   "start": {
+    "def": "24",
+    "type": "number"
+   }
+  }
+ },
+ "sound": {
+  "class": "mc_sound",
+  "props": {
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "sound": {
+    "def": "ambient/levels/citadel/citadel_drone_loop1.wav",
+    "type": "string"
+   },
+   "volume": {
+    "def": "0.8",
+    "type": "number"
+   }
+  }
+ },
+ "sparks": {
+  "class": "mc_point",
+  "ent": "env_spark",
+  "inputs": {
+   "fire": [
+    "SparkOnce",
+    ""
+   ],
+   "off": [
+    "StopSpark",
+    ""
+   ],
+   "on": [
+    "StartSpark",
+    ""
+   ],
+   "toggle": [
+    "ToggleSpark",
+    ""
+   ]
+  },
+  "props": {
+   "delay": {
+    "def": "2",
+    "type": "number"
+   },
+   "mag": {
+    "def": "2",
+    "type": "choice"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "silent": {
+    "def": "false",
+    "type": "bool"
+   }
+  }
+ },
+ "spawn": {
+  "class": "mc_spawn",
+  "props": {}
+ },
+ "spawner": {
+  "class": "mc_spawner",
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "count": {
+    "def": "1",
+    "type": "number"
+   },
+   "npc": {
+    "def": "npc_zombie",
+    "type": "npc"
+   }
+  }
+ },
+ "spotlight": {
+  "class": "mc_point",
+  "ent": "point_spotlight",
+  "inputs": {
+   "off": [
+    "LightOff",
+    ""
+   ],
+   "on": [
+    "LightOn",
+    ""
+   ],
+   "toggle": [
+    "LightOn",
+    ""
+   ]
+  },
+  "props": {
+   "color": {
+    "def": "255 255 220",
+    "type": "color"
+   },
+   "length": {
+    "def": "400",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "width": {
+    "def": "50",
+    "type": "number"
+   }
+  }
+ },
+ "steam": {
+  "class": "mc_point",
+  "ent": "env_steam",
+  "inputs": {
+   "off": [
+    "TurnOff",
+    ""
+   ],
+   "on": [
+    "TurnOn",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "props": {
+   "color": {
+    "def": "230 230 230",
+    "type": "color"
+   },
+   "heat": {
+    "def": "false",
+    "type": "bool"
+   },
+   "len": {
+    "def": "80",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "size": {
+    "def": "30",
+    "type": "number"
+   }
+  }
+ },
+ "text": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "game_text",
+  "inputs": {
+   "fire": [
+    "Display",
+    ""
+   ],
+   "on": [
+    "Display",
+    ""
+   ],
+   "toggle": [
+    "Display",
+    ""
+   ]
+  },
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "color": {
+    "def": "255 255 255",
+    "type": "color"
+   },
+   "hold": {
+    "def": "4",
+    "type": "number"
+   },
+   "msg": {
+    "def": "Welcome!",
+    "type": "string"
+   },
+   "y": {
+    "def": "0.3",
+    "type": "number"
+   }
+  }
+ },
+ "timer": {
+  "class": "mc_point",
+  "ent": "logic_timer",
+  "inputs": {
+   "fire": [
+    "FireTimer",
+    ""
+   ],
+   "off": [
+    "Disable",
+    ""
+   ],
+   "on": [
+    "Enable",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "outputs": [
+   "OnTimer"
+  ],
+  "props": {
+   "every": {
+    "def": "5",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   }
+  }
+ },
+ "trigger": {
+  "class": "mc_trigger",
+  "props": {
+   "once": {
+    "def": "true",
+    "type": "bool"
+   },
+   "who": {
+    "def": "players",
+    "type": "choice"
+   }
+  },
+  "zone": "trigger"
+ },
+ "weather": {
+  "class": "mc_point",
+  "props": {
+   "amount": {
+    "def": "50",
+    "type": "number"
+   },
+   "kind": {
+    "def": "rain",
+    "type": "choice"
+   }
+  }
+ },
+ "zone_grav": {
+  "class": "mc_trigger",
+  "props": {
+   "gravity": {
+    "def": "0.3",
+    "type": "number"
+   }
+  },
+  "zone": "grav"
+ },
+ "zone_heal": {
+  "class": "mc_trigger",
+  "props": {
+   "hps": {
+    "def": "10",
+    "type": "number"
+   }
+  },
+  "zone": "heal"
+ },
+ "zone_hint": {
+  "class": "mc_trigger",
+  "props": {
+   "msg": {
+    "def": "Find the exit!",
+    "type": "string"
+   }
+  },
+  "zone": "hint"
+ },
+ "zone_hurt": {
+  "class": "mc_trigger",
+  "props": {
+   "dps": {
+    "def": "20",
+    "type": "number"
+   },
+   "who": {
+    "def": "all",
+    "type": "choice"
+   }
+  },
+  "zone": "hurt"
+ },
+ "zone_kill": {
+  "class": "mc_trigger",
+  "props": {
+   "who": {
+    "def": "all",
+    "type": "choice"
+   }
+  },
+  "zone": "kill"
+ },
+ "zone_push": {
+  "class": "mc_trigger",
+  "props": {
+   "dir": {
+    "def": "up",
+    "type": "choice"
+   },
+   "force": {
+    "def": "600",
+    "type": "number"
+   },
+   "who": {
+    "def": "all",
+    "type": "choice"
+   }
+  },
+  "zone": "push"
+ }
+}

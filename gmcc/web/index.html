@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GMCC</title>
+<link rel="icon" href="img/g64.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <img class="logo" src="img/logo.png" alt="Garry's Map Creator Compiler">
+  <div class="topinfo">
+    <span id="gmodChip" class="chip">Looking for Garry's Mod...</span>
+    <span class="ver">GMCC <span id="ver">1.0</span></span>
+  </div>
+</header>
+
+<nav class="toolbar" aria-label="Toolbar">
+  <button class="btn" id="bRefresh" title="Look for new saves">Refresh</button>
+  <span class="sep"></span>
+  <button class="btn" id="bMaps" title="Open garrysmod/maps">Maps folder</button>
+  <button class="btn" id="bSaves" title="Open garrysmod/data/mapcreator">Saves folder</button>
+  <span class="grow"></span>
+  <button class="btn" id="bDark" aria-pressed="false">Dark mode</button>
+  <button class="btn" id="bHardy" aria-pressed="true">Hardy</button>
+  <button class="btn" id="bHelp">?</button>
+</nav>
+
+<main class="desk">
+  <!-- left: saves -->
+  <section class="win saves">
+    <div class="bar"><img src="img/g64.png" alt=""><span>Your saves</span></div>
+    <div class="inset list" id="saveList" role="listbox" aria-label="Your Map Creator saves"></div>
+    <p class="hint">Saves from Garry's Map Creator (Ctrl+S in the editor).</p>
+  </section>
+
+  <!-- right: compile -->
+  <section class="win compile">
+    <div class="bar"><img src="img/g64.png" alt=""><span>Compile</span></div>
+    <div class="body" id="compileBody">
+      <div class="empty" id="noSel">
+        <img src="img/compiler.png" alt="" class="wordart">
+        <p>Pick a save on the left to turn it into a real map.</p>
+      </div>
+      <div id="sel" hidden>
+        <h3 class="sec">Save</h3>
+        <div class="rows two">
+          <div class="row"><span>Name</span><b id="sName"></b></div>
+          <div class="row"><span>Built on</span><b id="sMap"></b></div>
+          <div class="row"><span>Objects</span><b id="sCount"></b></div>
+          <div class="row"><span>Last saved</span><b id="sTime"></b></div>
+        </div>
+
+        <h3 class="sec">Map</h3>
+        <div class="rows">
+          <label class="row" for="mapName"><span>Map name</span>
+            <span class="field"><span class="pre">maps/</span><input id="mapName" spellcheck="false" autocomplete="off"><span class="pre">.bsp</span></span>
+          </label>
+          <p class="note" id="nameNote"></p>
+          <label class="row" for="quality"><span>Quality</span>
+            <select id="quality">
+              <option value="fast">Fast preview (quick, basic lighting)</option>
+              <option value="normal" selected>Normal</option>
+              <option value="final">Final (best lighting, slow)</option>
+            </select>
+          </label>
+          <label class="check" for="ground"><input type="checkbox" id="ground"> Add grass ground under everything <em>(if you built on the map's floor)</em></label>
+        </div>
+
+        <h3 class="sec">Map icon</h3>
+        <div class="iconrow">
+          <img id="iconPrev" class="iconprev" alt="Map icon preview">
+          <div class="iconbtns">
+            <button class="btn" id="bIconPick">Pick a picture...</button>
+            <button class="btn" id="bIconShots">From my screenshots...</button>
+            <button class="btn" id="bIconAuto">GMC-style icon</button>
+            <p class="note">Shows in Garry's Mod's map list.</p>
+          </div>
+        </div>
+
+        <div class="go">
+          <button class="btn big" id="bCompile">Compile map</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- bottom: compiled maps -->
+  <section class="win maps">
+    <div class="bar"><img src="img/g64.png" alt=""><span>Your compiled maps</span></div>
+    <div class="inset maplist" id="mapList"></div>
+  </section>
+</main>
+
+<!-- Hardy -->
+<div class="hardy" id="hardy">
+  <div class="bubble" id="bubble" hidden>
+    <p id="bubbleText"></p>
+    <div class="bubblebtns" id="bubbleBtns"></div>
+  </div>
+  <button class="hardybtn" id="hardyBtn" aria-label="Hardy - click for help">
+    <img id="hardyFace" src="img/happy.png" alt="">
+  </button>
+  <div class="menu" id="hardyMenu" hidden role="menu">
+    <button role="menuitem" data-h="what">What do I do?</button>
+    <button role="menuitem" data-h="tip">Give me a tip</button>
+    <button role="menuitem" data-h="fact">Tell me a fact</button>
+    <button role="menuitem" data-h="joke">Tell me a joke</button>
+    <hr>
+    <button role="menuitem" data-h="hide">Go away, Hardy</button>
+  </div>
+</div>
+
+<!-- dialogs -->
+<div class="modal" id="mSetup" hidden>
+  <section class="win dlg">
+    <div class="bar"><img src="img/g64.png" alt=""><span>Find Garry's Mod</span></div>
+    <div class="body">
+      <img src="img/map.png" alt="" class="wordart small">
+      <p>GMCC couldn't find Garry's Mod by itself. Point it at your <b>GarrysMod</b> folder (the one with <b>gmod.exe</b> in it).</p>
+      <p class="note">Usually: C:\Program Files (x86)\Steam\steamapps\common\GarrysMod</p>
+      <div class="field wide"><input id="gmodPath" placeholder="C:\Program Files (x86)\Steam\steamapps\common\GarrysMod" spellcheck="false"></div>
+      <p class="note err" id="setupErr"></p>
+      <div class="btnrow">
+        <button class="btn" id="bFindAgain">Look again</button>
+        <button class="btn" id="bBrowse">Browse...</button>
+        <button class="btn primary" id="bUsePath">Use this folder</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="mProgress" hidden>
+  <section class="win dlg wide">
+    <div class="bar"><img src="img/g64.png" alt=""><span id="pTitle">Compiling</span></div>
+    <div class="body">
+      <p class="stage" id="pStage">Getting ready...</p>
+      <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="pBar"><div id="pFill"></div></div>
+      <div class="steps" id="pSteps">
+        <span data-s="1">Save → map file</span><span data-s="2">Walls (vbsp)</span><span data-s="3">Visibility (vvis)</span><span data-s="4">Lighting (vrad)</span>
+      </div>
+      <p class="note" id="pTime"></p>
+      <div id="pResult" hidden>
+        <div class="result" id="pResultBox"></div>
+      </div>
+      <details id="pLogBox"><summary>Show the compile log</summary><pre id="pLog"></pre></details>
+      <div class="btnrow">
+        <button class="btn" id="bLogs" hidden>Open log folder</button>
+        <button class="btn" id="bOpenMaps" hidden>Open maps folder</button>
+        <button class="btn" id="bCancel">Cancel</button>
+        <button class="btn primary" id="bClose" hidden>OK</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="mIcon" hidden>
+  <section class="win dlg wide">
+    <div class="bar"><img src="img/g64.png" alt=""><span id="iTitle">Pick an icon</span></div>
+    <div class="body">
+      <p>Your latest Garry's Mod screenshots (F5 in game takes one):</p>
+      <div class="shots" id="shotGrid"></div>
+      <p class="note" id="shotNote"></p>
+      <div class="field wide" id="pathRow" hidden><input id="iconPath" placeholder="Or paste the path to a picture" spellcheck="false"><button class="btn" id="bIconPath">Use</button></div>
+      <div class="btnrow">
+        <button class="btn" id="bShotsFolder">Open screenshots folder</button>
+        <button class="btn primary" id="bIconCancel">Close</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="mConfirm" hidden>
+  <section class="win dlg">
+    <div class="bar"><img src="img/g64.png" alt=""><span id="cTitle">Are you sure?</span></div>
+    <div class="body">
+      <p id="cText"></p>
+      <label class="check" id="cCheckRow" hidden><input type="checkbox" id="cCheck"> <span id="cCheckText"></span></label>
+      <div class="btnrow">
+        <button class="btn" id="cNo">Cancel</button>
+        <button class="btn primary" id="cYes">Yes</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="mHelp" hidden>
+  <section class="win dlg wide">
+    <div class="bar"><img src="img/g64.png" alt=""><span>How GMCC works</span></div>
+    <div class="body help">
+      <img src="img/creator.png" alt="" class="wordart small">
+      <ol>
+        <li><b>Build</b> something in Garry's Map Creator and save it (Ctrl+S).</li>
+        <li><b>Pick the save</b> on the left, give the map a name and press <b>Compile map</b>.</li>
+        <li>GMCC turns it into a real Source map with Garry's Mod's own compile tools and puts it in your <b>maps</b> folder.</li>
+        <li>In Garry's Mod, start a new game and pick your map (it starts with <b>mc_</b>). It works in Sandbox, with friends, anywhere.</li>
+        <li>Changed your build? Save it again in Map Creator, then press <b>Update</b> next to the map here.</li>
+      </ol>
+      <p class="note">Everything comes along: dupes, welds and ropes, signs, checkpoints, item spawners, mirrors, security cameras and screens. GMCC packs the Map Creator-only stuff into the map and it's rebuilt a second after the map loads. If anything ever gets skipped, GMCC tells you.</p>
+      <div class="btnrow"><button class="btn primary" id="bHelpClose">Got it</button></div>
+    </div>
+  </section>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
