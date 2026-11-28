@@ -259,6 +259,8 @@ async function openWorkshop(map) {
   $("wName").value = w.title;
   $("wIcon").src = w.icon || "img/g.png";
   $("wChangesRow").hidden = !w.id;
+  $("wNewRow").hidden = !w.id;
+  $("wNew").checked = false;
   $("wChanges").value = "";
   $("wErr").textContent = w.tools ? "" : "Couldn't find gmad.exe / gmpublish.exe in Garry's Mod's bin folder.";
   $("wGo").disabled = !w.tools;
@@ -276,7 +278,7 @@ async function openWorkshop(map) {
 $("wCancel").onclick = () => hide("mWorkshop");
 $("wGo").onclick = async () => {
   const tags = [...$("wTags").querySelectorAll("input:checked")].map((c) => c.value);
-  const r = await api("workshop_upload", wsMap, $("wName").value, tags, $("wChanges").value);
+  const r = await api("workshop_upload", wsMap, $("wName").value, tags, $("wChanges").value, $("wNew").checked);
   if (!r.ok) { $("wErr").textContent = r.error; return; }
   hide("mWorkshop");
   openProgress("Uploading " + wsMap, ["Pack (gmad)", "Upload to Steam (gmpublish)"]);

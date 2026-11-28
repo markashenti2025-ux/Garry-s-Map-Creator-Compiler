@@ -85,6 +85,18 @@ timer.Simple(0.2, function()
 end)
 if nd > 0 or nc > 0 then print("[GMCC] Brought back " .. nd .. " dupe entities and " .. nc .. " constraints.") end
 
+-- "Can be grabbed" off in Map Creator: no physics gun, gravity gun or E-pickup for these
+local nograb = {}
+for _, id in ipairs(data.nograb or {}) do nograb["mc_" .. id] = true end
+if next(nograb) then
+	local function blocked(ply, ent) if IsValid(ent) and nograb[ent:GetName()] then return false end end
+	hook.Add("PhysgunPickup", "GMCC_NoGrab", blocked)
+	hook.Add("GravGunPickupAllowed", "GMCC_NoGrab", blocked)
+	hook.Add("GravGunPunt", "GMCC_NoGrab", blocked)
+	hook.Add("AllowPlayerPickup", "GMCC_NoGrab", blocked)
+	hook.Add("CanPlayerUnfreeze", "GMCC_NoGrab", blocked)
+end
+
 -- checkpoints: walk past one and you respawn there
 local cps = data.checkpoints or {}
 if #cps > 0 then

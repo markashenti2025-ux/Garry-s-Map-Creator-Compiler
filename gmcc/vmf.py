@@ -103,6 +103,7 @@ class Builder:
         self.lua_dupes = []       # dupe entities, rebuilt by Lua when the map loads
         self.lua_cons = []
         self.lua = None
+        self.nograb = set()      # "Can be grabbed" off: blocked for the physics gun + gravity gun
         self.extra = {"signs": [], "mirrors": [], "screens": [], "cameras": [], "checkpoints": [], "items": [], "music": []}
         self.fog = False
         self.weather = None
@@ -185,6 +186,21 @@ class Builder:
             world = [to_world(pos, ang, q) for q in p]
             s += self.side(to_world(pos, ang, a), to_world(pos, ang, c), to_world(pos, ang, b), mat, u, v, self.fit_face(world, u, v, img))
         return s + "\t}\n"
+
+    def grab_kv(self, o):
+        if not o.get("nophys"):
+            return {}
+        self.nograb.add(self.oid(o))
+        return {"gmod_allowphysgun": 0}
+
+    def no_grab(self, o, kv):
+        """Properties -> "Can be grabbed" off. The map entity gets Garry's Mod's own no-physgun key, and
+        GMCC's Lua blocks the physics gun, gravity gun and E-pickup for it too (belt and braces)."""
+        if not o.get("nophys"):
+            return
+        kv["gmod_allowphysgun"] = 0
+        kv["targetname"] = kv.get("targetname") or self.tname(o)
+        self.nograb.add(self.oid(o))
 
     def entity(self, cls, kv, solids=None, outputs=None):
         s = 'entity\n{\n\t"id" "%d"\n\t"classname" "%s"\n' % (self.nid(), cls)
@@ -388,7 +404,7 @@ class Builder:
             self.biggest_floor = (area, add(pos, (0, 0, s[2])))
         spin = float(o.get("spin") or 0)
         if spin:
-            self.entity("func_rotating", {"targetname": self.tname(o), "origin": vstr(pos), "maxspeed": abs(spin), "fanfriction": 20,
+            self.entity("func_rotating", {**self.grab_kv(o), "targetname": self.tname(o), "origin": vstr(pos), "maxspeed": abs(spin), "fanfriction": 20,
                                           "spawnflags": 1 + (2 if spin < 0 else 0), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode, "solidbsp": 0, "dmg": 0}, [brush])
             return
         slide = parse3(o.get("slide"), None) if o.get("slide") else None
@@ -403,22 +419,22 @@ class Builder:
             pitch = math.degrees(-math.asin(max(-1, min(1, dn[2]))))
             yaw = math.degrees(math.atan2(dn[1], dn[0]))
             t = max(0.05, float(o.get("slidet") or 1))
-            self.entity("func_door", {"targetname": self.tname(o), "movedir": "%s %s 0" % (num(pitch), num(yaw)), "lip": num(ext - dist),
+            self.entity("func_door", {**self.grab_kv(o), "targetname": self.tname(o), "movedir": "%s %s 0" % (num(pitch), num(yaw)), "lip": num(ext - dist),
                                       "speed": num(dist / t), "wait": -1, "spawnflags": 32, "rendercolor": self.rgb(c), "renderamt": c[3],
                                       "rendermode": mode, "locked_sound": 0, "unlocked_sound": 0, "noise1": "", "noise2": ""}, [brush])
             return
         if self.oid(o) in self.phys_ids:
             # held by a weld / rope: a physics box that starts asleep; GMCC's Lua freezes or frees it once the constraint is on
-            self.entity("func_physbox", {"targetname": self.tname(o), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode,
+            self.entity("func_physbox", {**self.grab_kv(o), "targetname": self.tname(o), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode,
                                          "spawnflags": 4096, "Damagetype": 0, "health": 0, "material": 0}, [brush])
         elif moving:
-            self.entity("func_physbox", {"targetname": self.tname(o), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode,
+            self.entity("func_physbox", {**self.grab_kv(o), "targetname": self.tname(o), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode,
                                          "spawnflags": 0, "Damagetype": 0, "health": 0, "material": 0}, [brush])
         elif plain and solid and self.oid(o) not in self.targets:
             # func_detail: solid like a wall, but doesn't cut the map up for vvis (much faster compiles)
             self.detail.append(brush)
         else:
-            self.entity("func_brush", {"targetname": self.tname(o), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode,
+            self.entity("func_brush", {**self.grab_kv(o), "targetname": self.tname(o), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode,
                                        "Solidity": 2 if solid else 1, "solidbsp": 0, "spawnflags": 2, "StartDisabled": 0, "disableshadows": 0}, [brush])
 
     def export_terrain(self, o):
@@ -485,12 +501,16 @@ class Builder:
             kv["modelscale"] = num(sc)
         if o.get("mat"):
             self.warn("Painted textures on props don't carry over (only on parts / terrain)")
+        self.no_grab(o, kv)
+        if o.get("nophys"):
+            kv["_nograb"] = True
         moving = o.get("frozen") is False
+        ng = 512 if kv.pop("_nograb", False) else 0  # 512 = "Prevent pickup" (E / gravity gun)
         if self.oid(o) in self.phys_ids:
-            kv["spawnflags"] = 8  # held still until GMCC's Lua puts the constraints on, then let go if it's unanchored
+            kv["spawnflags"] = 8 + ng  # held still until GMCC's Lua puts the constraints on, then let go if it's unanchored
             self.entity("prop_physics", kv)
         elif moving or self.oid(o) in self.targets:
-            kv["spawnflags"] = 0 if moving else 8
+            kv["spawnflags"] = (0 if moving else 8) + ng
             self.entity("prop_physics", kv)
         else:
             kv["solid"] = 6 if solid else 0
@@ -508,6 +528,7 @@ class Builder:
             kv.update(extra[1])
         if o.get("mdl") and cls not in ("npc_citizen",):
             kv["model"] = o["mdl"]
+        self.no_grab(o, kv)
         self.entity(cls, kv)
         self.grow(self.pos(o), 64)
 
@@ -523,6 +544,7 @@ class Builder:
             if o.get("mdl"):
                 kv["model"] = o["mdl"]
             kv["vehiclescript"] = self.VEHICLE_SCRIPTS.get(cls, "scripts/vehicles/prisoner_pod.txt")
+        self.no_grab(o, kv)
         self.entity(cls, kv)
         self.grow(self.pos(o), 64)
 
@@ -661,7 +683,7 @@ class Builder:
             if key != "loadout":
                 kv["targetname"] = self.tname(o)  # a named game_player_equip stops equipping on spawn
             kv["origin"] = vstr(pos)
-            kv["angles"] = vstr(ang)
+            kv["angles"] = vstr(ang) if not d.get("pitch") else "%s %s 0" % (num(d["pitch"]), num(ang[1]))
             if key == "particle" and g("pcf"):
                 self.warn("Particles from a custom .pcf file also need a particle manifest for the map")
             outs = []
@@ -718,7 +740,7 @@ class Builder:
                                   "Width": 1.5, "TextureScale": 1, "Collide": 0, "RopeMaterial": mat, "MoveSpeed": 64, "PositionInterpolator": 2})
 
     def finish_lua(self):
-        has_extra = any(self.extra.values())
+        has_extra = any(self.extra.values()) or bool(self.nograb)
         if not self.lua_dupes and not self.lua_cons and not has_extra:
             return
         held = set(self.phys_ids) | {d["id"] for d in self.lua_dupes}
@@ -728,6 +750,7 @@ class Builder:
             (unfreeze if o is not None and o.get("frozen") is False else freeze).append(i)
         self.lua = {"dupes": self.lua_dupes, "constraints": self.lua_cons, "freeze": freeze, "unfreeze": unfreeze}
         self.lua.update(self.extra)
+        self.lua["nograb"] = sorted(self.nograb)
         self.lua["client"] = bool(self.extra["signs"] or self.extra["mirrors"] or self.extra["screens"] or self.extra["music"])
         if self.extra["screens"] and not self.extra["cameras"]:
             self.warn("A Screen has no Security camera to show")
@@ -800,6 +823,13 @@ class Builder:
             return {"max": n("max"), "min": 0, "startvalue": 0}
         if key == "auto":
             return {"spawnflags": 1}
+        if key in ("charger_health", "charger_suit"):
+            return {}
+        if key == "ammo_crate":
+            return {"AmmoType": g("ammo") or "1"}
+        if key == "canister":
+            return {"HeadcrabType": g("crab") or "0", "HeadcrabCount": n("count"), "FlightSpeed": 3000, "FlightTime": 3, "StartingHeight": 0,
+                    "Damage": n("dmg"), "DamageRadius": 300, "SmokeLifetime": 15, "spawnflags": 0}
         return {}
 
     # ---------------------------------------------------------- the whole map
@@ -834,6 +864,8 @@ class Builder:
             elif kind == "dupe":
                 if o.get("dupe"):
                     self.lua_dupes.append({"id": self.oid(o), "p": o.get("p"), "a": o.get("a"), "dupe": o["dupe"], "col": o.get("col"), "mat": o.get("mat") or ""})
+                    if o.get("nophys"):
+                        self.nograb.add(self.oid(o))
                     self.grow(self.pos(o), 128)
                 else:
                     self.warn("A pasted entity had no dupe data and was skipped")

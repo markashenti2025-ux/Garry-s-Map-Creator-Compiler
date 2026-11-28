@@ -1,4 +1,14 @@
 {
+ "ammo_crate": {
+  "class": "mc_point",
+  "ent": "item_ammo_crate",
+  "props": {
+   "ammo": {
+    "def": "1",
+    "type": "choice"
+   }
+  }
+ },
  "auto": {
   "class": "mc_point",
   "ent": "logic_auto",
@@ -28,6 +38,54 @@
     "type": "number"
    }
   }
+ },
+ "canister": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "env_headcrabcanister",
+  "inputs": {
+   "fire": [
+    "FireCanister",
+    ""
+   ],
+   "on": [
+    "FireCanister",
+    ""
+   ],
+   "toggle": [
+    "FireCanister",
+    ""
+   ]
+  },
+  "pitch": 60,
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "count": {
+    "def": "3",
+    "type": "number"
+   },
+   "crab": {
+    "def": "0",
+    "type": "choice"
+   },
+   "dmg": {
+    "def": "150",
+    "type": "number"
+   }
+  }
+ },
+ "charger_health": {
+  "class": "mc_point",
+  "ent": "item_healthcharger",
+  "props": {}
+ },
+ "charger_suit": {
+  "class": "mc_point",
+  "ent": "item_suitcharger",
+  "props": {}
  },
  "checkpoint": {
   "class": "mc_point",

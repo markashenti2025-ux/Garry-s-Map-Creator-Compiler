@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.1"
+VERSION = "1.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -426,7 +426,7 @@ class Api:
                 "tags": m.get("workshop_tags") or ["build", "fun"], "allTags": gmod.WORKSHOP_TAGS, "icon": icon,
                 "tools": bool(gm and gmod.find_tool(gm, "gmad.exe") and gmod.find_tool(gm, "gmpublish.exe")) or self._fake}
 
-    def workshop_upload(self, mapname, title, tags, changes=""):
+    def workshop_upload(self, mapname, title, tags, changes="", as_new=False):
         with self._lock:
             if self._job and not self._job.get("done"):
                 return {"ok": False, "error": "Busy with something else - wait for it to finish."}
@@ -440,6 +440,8 @@ class Api:
             tags = [t for t in (tags or []) if t in gmod.WORKSHOP_TAGS][:2] or ["build"]
             self._job = {"kind": "workshop", "map": mapname, "stage": "Getting ready...", "step": 0, "pct": 0, "log": [], "done": False, "ok": False,
                          "error": "", "tips": [], "warnings": [], "started": time.time(), "cancel": False, "workshopId": None}
+            if as_new:
+                self._cfg.setdefault("maps", {}).setdefault(mapname, {}).pop("workshop_id", None)
             threading.Thread(target=self._upload, args=(gm, mapname, title, tags, (changes or "").strip()), daemon=True).start()
             return {"ok": True}
 

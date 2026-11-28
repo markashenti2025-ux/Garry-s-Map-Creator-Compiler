@@ -33,6 +33,8 @@ Grab **GMCC.exe** from the [Releases](../../releases) page and run it. No instal
 
 - Dupes and constraints (welds, ropes, elastics, ball sockets, sliders, no-collides) are packed into the map and rebuilt when it loads, the same way Map Creator does it
 - Signs, checkpoints, item spawners (that respawn), mirrors, security cameras and screens all work in the compiled map too
+- Health / armor chargers, ammo crates and headcrab canisters
+- "Can be grabbed" off really means it: no physics gun, gravity gun or E-pickup in the compiled map
 
 If anything ever gets skipped, GMCC tells you.
 
