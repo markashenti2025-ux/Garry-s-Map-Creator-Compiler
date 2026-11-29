@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.3"
+VERSION = "2.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -83,7 +83,8 @@ class Api:
 
     def state(self):
         gm = self._gm()
-        tools = gmod.tools_dir(gm) if gm else ""
+        tools = gmod.tools_dir(gm, self._cfg.get("tools", "")) if gm else ""
+        problem = "" if self._fake else gmod.tools_problem(gm, self._cfg.get("tools", ""))
         saves = gmod.list_saves(gm) if gm else []
         maps = []
         for name, m in sorted(self._cfg.get("maps", {}).items(), key=lambda kv: -kv[1].get("compiled", 0)):
@@ -109,7 +110,8 @@ class Api:
                          "workshopId": m.get("workshop_id")})
         for s in saves:
             s["compiledAs"] = [m["map"] for m in maps if m["save"] == s["name"]]
-        return {"version": VERSION, "gmod": gm, "tools": bool(tools) or self._fake, "saves": saves, "maps": maps,
+        return {"version": VERSION, "gmod": gm, "tools": (bool(tools) and not problem) or self._fake, "toolsProblem": problem,
+                "platform": gmod.PLATFORM, "toolsDir": self._cfg.get("tools", ""), "saves": saves, "maps": maps,
                 "hardy": self._cfg.get("hardy", True), "dark": self._cfg.get("dark", False), "busy": bool(self._job and not self._job.get("done"))}
 
     def set_pref(self, key, value):
@@ -122,10 +124,29 @@ class Api:
     def set_gmod(self, path):
         g = gmod.normalize_gmod(path)
         if not g:
-            return {"ok": False, "error": "That isn't a Garry's Mod folder. Pick the GarrysMod folder (the one with hl2.exe / gmod.exe in it)."}
+            return {"ok": False, "error": "That isn't a Garry's Mod folder. Pick the GarrysMod folder (the one with the garrysmod folder and bin folder in it)."}
         self._cfg["gmod"] = g
         gmod.save_config(self._cfg)
         return {"ok": True, "gmod": g}
+
+    def set_tools(self, path):
+        """A folder with vbsp.exe etc. picked by hand (Linux / Mac without the Windows tools)."""
+        path = (path or "").strip()
+        if not path:
+            self._cfg.pop("tools", None)
+            gmod.save_config(self._cfg)
+            return {"ok": True}
+        if not gmod.tools_dir("", os.path.normpath(path)):
+            return {"ok": False, "error": "There's no vbsp.exe in that folder. Pick the bin folder from a Windows Garry's Mod install."}
+        self._cfg["tools"] = os.path.normpath(path)
+        gmod.save_config(self._cfg)
+        return {"ok": True}
+
+    def browse_tools(self):
+        path = self._dialog("folder")
+        if not path:
+            return {"ok": False, "cancelled": True}
+        return self.set_tools(path)
 
     def browse_gmod(self):
         path = self._dialog("folder")
@@ -232,7 +253,7 @@ class Api:
             os.startfile(d)
         else:
             import subprocess
-            subprocess.Popen(["xdg-open", d])
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", d])
         return True
 
     def map_name_for(self, save_name):
@@ -291,9 +312,116 @@ class Api:
         return out
 
     def _log(self, line):
+        if not self._job:
+            return
         self._job["log"].append(line)
         if len(self._job["log"]) > 4000:
             del self._job["log"][:1000]
+
+    def export_vmf(self, save_name, mapname, ground=False):
+        """Save as VMF: a Hammer file of the build, to open in Hammer and keep working on.
+        Goes in garrysmod/mapsrc/. Pictures go in garrysmod/materials/gmcc/<map>/ and the
+        GMCC extras (dupes, signs, mirrors...) in garrysmod/gmcc/, so a Hammer compile still finds them."""
+        gm = self._gm()
+        if not gm:
+            return {"ok": False, "error": "Set your Garry's Mod folder first."}
+        mapname = gmod.clean_map_name(mapname)
+        if not mapname:
+            return {"ok": False, "error": "Give the map a name first (letters, numbers and _ only)."}
+        save_path = os.path.join(gmod.saves_dir(gm), (save_name or "") + ".json")
+        if not os.path.isfile(save_path):
+            return {"ok": False, "error": "That save is gone. Press Refresh."}
+        try:
+            save = vmf.load_save(save_path)
+            work = os.path.join(gmod.config_dir(), "work", mapname)
+            os.makedirs(work, exist_ok=True)
+            j = {"warnings": [], "needs": []}
+            text, count, packed = self._prepare(gm, save, mapname, ground, work, j)
+            src = os.path.join(gm, "mapsrc")
+            os.makedirs(src, exist_ok=True)
+            out = os.path.join(src, mapname + ".vmf")
+            with open(out, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            extras = 0
+            for internal, external in packed:
+                if internal.startswith("gmcc/"):  # (pictures are already in garrysmod/materials)
+                    dest = os.path.join(gm, *internal.split("/"))
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    shutil.copyfile(external, dest)
+                    extras += 1
+            return {"ok": True, "path": out, "count": count, "warnings": j["warnings"], "needs": j["needs"], "extras": extras > 0,
+                    "mapname": mapname}
+        except vmf.ExportError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "Something went wrong: %s" % e}
+
+    def open_vmf_folder(self):
+        gm = self._gm()
+        d = os.path.join(gm, "mapsrc") if gm else ""
+        if not d or not os.path.isdir(d):
+            return False
+        if sys.platform == "win32":
+            os.startfile(d)
+        else:
+            import subprocess
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", d])
+        return True
+
+    def _prepare(self, gm, save, mapname, ground, work, j):
+        """Save -> VMF text + the extra files packed into the map (pictures, dupes, signs...).
+        Fills j["warnings"] and j["needs"]. Shared by Compile and Save as VMF."""
+        # your own pictures -> real textures inside garrysmod/materials/gmcc/<map>/
+        mat_dir = os.path.join(gm, "materials", "gmcc", mapname)
+        packed = []
+
+        def image_info(rel):
+            src = os.path.normpath(os.path.join(gm, "data", rel))
+            if not os.path.isfile(src):
+                return None
+            safe = re.sub(r"[^a-z0-9_]", "_", os.path.splitext(os.path.basename(rel))[0].lower()) or "pic"
+            os.makedirs(mat_dir, exist_ok=True)
+            vtf_path = os.path.join(mat_dir, safe + ".vtf")
+            vmt_path = os.path.join(mat_dir, safe + ".vmt")
+            w, h = vtf.image_to_vtf(src, vtf_path)
+            vtf.write_vmt(vmt_path, "gmcc/%s/%s" % (mapname, safe))
+            packed.append(("materials/gmcc/%s/%s.vtf" % (mapname, safe), vtf_path))
+            packed.append(("materials/gmcc/%s/%s.vmt" % (mapname, safe), vmt_path))
+            return {"mat": "gmcc/%s/%s" % (mapname, safe), "w": w, "h": h}
+
+        j.update(stage="Turning your save into a map file...", step=1, pct=3)
+        cache = {}
+        text, count, warns, _, lua = vmf.build_vmf(save, ground=ground, image_info=lambda r: cache.setdefault(r, image_info(r)), mapname=mapname)
+        if lua:
+            # dupes + constraints: packed into the map, rebuilt by a lua_run when it loads
+            import json as _json
+            from . import lua_runtime
+            dpath = os.path.join(work, mapname + "_data.txt")
+            rpath = os.path.join(work, mapname + "_run.txt")
+            with open(dpath, "w", encoding="utf-8") as fh:
+                _json.dump(lua, fh, separators=(",", ":"))
+            with open(rpath, "w", encoding="utf-8") as fh:
+                fh.write(lua_runtime.runtime(mapname))
+            packed.append(("gmcc/%s_data.txt" % mapname, dpath))
+            packed.append(("gmcc/%s_run.txt" % mapname, rpath))
+            if lua.get("client"):
+                cpath = os.path.join(work, mapname + "_cl.txt")
+                with open(cpath, "w", encoding="utf-8") as fh:
+                    fh.write(lua_runtime.client(mapname))
+                packed.append(("gmcc/%s_cl.txt" % mapname, cpath))
+            self._log("Packing extras into the map: %d dupe entities, %d constraints, %d signs, %d mirrors, %d screens, %d checkpoints, %d item spawners, %d music players" % (
+                len(lua["dupes"]), len(lua["constraints"]), len(lua["signs"]), len(lua["mirrors"]), len(lua["screens"]), len(lua["checkpoints"]), len(lua["items"]), len(lua["music"])))
+        j["warnings"] = warns
+        # models from addons: which Workshop items players need for this map
+        try:
+            from . import addons
+            j["needs"] = addons.needed(gm, addons.models_in(save), self._log)
+            for a in j["needs"]:
+                self._log("Uses models from the addon \"%s\"%s" % (a["title"], (" (Workshop " + a["id"] + ")") if a["id"] else ""))
+        except Exception as e:  # never stop a compile over this
+            self._log("Couldn't check which addons the map uses: %s" % e)
+            j["needs"] = []
+        return text, count, packed
 
     def _compile(self, gm, save_name, mapname, quality, ground, icon):
         j = self._job
@@ -304,65 +432,19 @@ class Api:
             work = os.path.join(gmod.config_dir(), "work", mapname)
             os.makedirs(work, exist_ok=True)
 
-            # your own pictures -> real textures inside garrysmod/materials/gmcc/<map>/
-            mat_dir = os.path.join(gm, "materials", "gmcc", mapname)
-            packed = []
-
-            def image_info(rel):
-                src = os.path.normpath(os.path.join(gm, "data", rel))
-                if not os.path.isfile(src):
-                    return None
-                safe = re.sub(r"[^a-z0-9_]", "_", os.path.splitext(os.path.basename(rel))[0].lower()) or "pic"
-                os.makedirs(mat_dir, exist_ok=True)
-                vtf_path = os.path.join(mat_dir, safe + ".vtf")
-                vmt_path = os.path.join(mat_dir, safe + ".vmt")
-                w, h = vtf.image_to_vtf(src, vtf_path)
-                vtf.write_vmt(vmt_path, "gmcc/%s/%s" % (mapname, safe))
-                packed.append(("materials/gmcc/%s/%s.vtf" % (mapname, safe), vtf_path))
-                packed.append(("materials/gmcc/%s/%s.vmt" % (mapname, safe), vmt_path))
-                return {"mat": "gmcc/%s/%s" % (mapname, safe), "w": w, "h": h}
-
-            j.update(stage="Turning your save into a map file...", step=1, pct=3)
-            cache = {}
-            text, count, warns, _, lua = vmf.build_vmf(save, ground=ground, image_info=lambda r: cache.setdefault(r, image_info(r)), mapname=mapname)
-            if lua:
-                # dupes + constraints: packed into the map, rebuilt by a lua_run when it loads
-                import json as _json
-                from . import lua_runtime
-                dpath = os.path.join(work, mapname + "_data.txt")
-                rpath = os.path.join(work, mapname + "_run.txt")
-                with open(dpath, "w", encoding="utf-8") as fh:
-                    _json.dump(lua, fh, separators=(",", ":"))
-                with open(rpath, "w", encoding="utf-8") as fh:
-                    fh.write(lua_runtime.runtime(mapname))
-                packed.append(("gmcc/%s_data.txt" % mapname, dpath))
-                packed.append(("gmcc/%s_run.txt" % mapname, rpath))
-                if lua.get("client"):
-                    cpath = os.path.join(work, mapname + "_cl.txt")
-                    with open(cpath, "w", encoding="utf-8") as fh:
-                        fh.write(lua_runtime.client(mapname))
-                    packed.append(("gmcc/%s_cl.txt" % mapname, cpath))
-                self._log("Packing extras into the map: %d dupe entities, %d constraints, %d signs, %d mirrors, %d screens, %d checkpoints, %d item spawners, %d music players" % (
-                    len(lua["dupes"]), len(lua["constraints"]), len(lua["signs"]), len(lua["mirrors"]), len(lua["screens"]), len(lua["checkpoints"]), len(lua["items"]), len(lua["music"])))
-            j["warnings"] = warns
-            # models from addons: which Workshop items players need for this map
-            try:
-                from . import addons
-                j["needs"] = addons.needed(gm, addons.models_in(save), self._log)
-                for a in j["needs"]:
-                    self._log("Uses models from the addon \"%s\"%s" % (a["title"], (" (Workshop " + a["id"] + ")") if a["id"] else ""))
-            except Exception as e:  # never stop a compile over this
-                self._log("Couldn't check which addons the map uses: %s" % e)
-                j["needs"] = []
+            text, count, packed = self._prepare(gm, save, mapname, ground, work, j)
             vmf_path = os.path.join(work, mapname + ".vmf")
             with open(vmf_path, "w", encoding="utf-8") as fh:
                 fh.write(text)
             self._log("Wrote %s (%d objects, %d KB)" % (vmf_path, count, len(text) // 1024))
-            for w in warns:
+            for w in j["warnings"]:
                 self._log("Note: " + w)
 
             q = gmod.QUALITY[quality]
-            tools = gmod.tools_dir(gm)
+            tools = gmod.tools_dir(gm, self._cfg.get("tools", ""))
+            problem = "" if self._fake else gmod.tools_problem(gm, self._cfg.get("tools", ""))
+            if problem:
+                raise vmf.ExportError(problem)
             steps = [("vbsp", [], "Building the walls and floors (vbsp)...", 5, 30),
                      ("vvis", q["vvis"], "Working out what you can see from where (vvis)...", 30, 55),
                      ("vrad", q["vrad"], "Lighting the map (vrad) - this one takes the longest...", 55, 95)]

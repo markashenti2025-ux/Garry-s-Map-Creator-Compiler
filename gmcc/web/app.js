@@ -39,8 +39,19 @@ async function refresh() {
   $("hardy").hidden = !S.hardy;
 
   const chip = $("gmodChip");
+  // Linux / Mac: compiling needs Wine and Garry's Mod's Windows compile tools
+  $("toolsBox").hidden = !(S.gmod && S.toolsProblem);
+  $("gmodBox").hidden = !!(S.gmod && S.toolsProblem);
+  $("toolsClose").hidden = !(S.gmod && S.toolsProblem);
+  $("setupTitle").textContent = S.gmod && S.toolsProblem ? "Can't compile yet" : "Find Garry's Mod";
+  $("gmodPath").placeholder = S.platform === "win" ? "C:\\Program Files (x86)\\Steam\\steamapps\\common\\GarrysMod" : "/path/to/steamapps/common/GarrysMod";
+  $("toolsText").textContent = S.toolsProblem || "";
+  if (S.toolsDir && document.activeElement !== $("toolsPath")) $("toolsPath").value = S.toolsDir;
+  $("gmodUsual").textContent = S.platform === "linux" ? "Usually: ~/.local/share/Steam/steamapps/common/GarrysMod"
+    : S.platform === "mac" ? "Usually: ~/Library/Application Support/Steam/steamapps/common/GarrysMod"
+    : "Usually: C:\\Program Files (x86)\\Steam\\steamapps\\common\\GarrysMod";
   if (S.gmod) {
-    chip.textContent = S.tools ? "Garry's Mod: " + S.gmod : "Found Garry's Mod, but not its compile tools";
+    chip.textContent = S.tools ? "Garry's Mod: " + S.gmod : (S.toolsProblem ? "Can't compile yet - click to see why" : "Found Garry's Mod, but not its compile tools");
     chip.className = "chip " + (S.tools ? "ok" : "bad");
     chip.title = S.gmod;
   } else {
@@ -121,6 +132,7 @@ async function checkName() {
   note.textContent = r.warn || r.msg || "";
   note.className = "note" + (r.warn ? " warn" : r.ok ? "" : " err");
   $("bCompile").disabled = !r.ok || !S.tools;
+  $("bVmf").disabled = !r.ok;
   $("bCompile").textContent = S.maps.find((m) => m.map === r.name) ? "Update map" : "Compile map";
   // icon preview: the one it already has, a new pick, or the GMC-style one
   const existing = S.maps.find((m) => m.map === r.name);
@@ -144,6 +156,23 @@ $("bCompile").onclick = () => {
   if (!selected) return;
   const icon = chosenIcon === "auto" ? "auto" : chosenIcon ? chosenIcon.path : null;
   startCompile(selected, $("mapName").value, $("quality").value, $("ground").checked, icon);
+};
+
+// Save as VMF: a Hammer file of the build
+$("bVmf").onclick = async () => {
+  if (!selected) return;
+  const r = await api("export_vmf", selected, $("mapName").value, $("ground").checked);
+  if (!r.ok) { hardySay(r.error || "Couldn't save the VMF.", "worried"); return; }
+  let text = "Saved " + r.path + "\n\nOpen it in Hammer to keep working on it. Compile it with the same name (" + r.mapname + ") so the extras still work.";
+  if (r.extras) text += "\n\nDupes, signs, mirrors and other Map Creator-only things are rebuilt by a lua_run when the map loads. Their files went into garrysmod/gmcc - pack that folder into the map (like you pack custom content) if you share it.";
+  if (r.warnings.length) text += "\n\nSkipped / changed:\n- " + r.warnings.join("\n- ");
+  $("cYes").textContent = "Open folder";
+  $("cNo").textContent = "OK";
+  const a = await confirmBox("Saved as VMF", text);
+  $("cYes").textContent = "Yes";
+  $("cNo").textContent = "Cancel";
+  if (a.yes) api("open_vmf_folder");
+  hardySay("There's your VMF! Now you can open it in Hammer.", "grin");
 };
 
 function openProgress(title, steps) {
@@ -353,6 +382,13 @@ $("bShotsFolder").onclick = () => api("open_folder", "screenshots");
 
 // ------------------------------------------------------------ setup / toolbar
 $("gmodChip").onclick = () => { if (!S.gmod || !S.tools) show("mSetup"); };
+$("bSetupClose").onclick = () => hide("mSetup");
+$("bToolsUse").onclick = async () => toolsResult(await api("set_tools", $("toolsPath").value));
+$("bToolsBrowse").onclick = async () => { const r = await api("browse_tools"); if (!r.cancelled) toolsResult(r); else $("toolsErr").textContent = "No folder picker here - paste the folder's path in the box."; };
+function toolsResult(r) {
+  $("toolsErr").textContent = r.ok ? "" : (r.error || "");
+  if (r.ok) refresh().then(() => { if (S.tools) { hide("mSetup"); hardySay("Compile tools found! You're good to go.", "grin"); } });
+}
 $("bFindAgain").onclick = async () => { const r = await api("find_gmod_again"); setupResult(r); };
 $("bBrowse").onclick = async () => {
   if (!inWindow()) { $("setupErr").textContent = "Paste the folder path in the box above."; return; }

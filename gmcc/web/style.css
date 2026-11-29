@@ -207,3 +207,7 @@ pre { max-height: 200px; overflow: auto; background: #000; color: #c8c8c8; font:
 .needs ul { margin: 4px 0; padding-left: 18px; }
 .needs a { color: #1a5fb4; }
 :root.dark .needs a { color: #8cc4ff; }
+
+/* Save as VMF next to Compile; confirm text keeps its line breaks */
+.go { gap: 8px; align-items: center; }
+#cText { white-space: pre-line; word-break: break-word; }

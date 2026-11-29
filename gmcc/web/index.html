@@ -13,7 +13,7 @@
   <img class="logo" src="img/logo.png" alt="Garry's Map Creator Compiler">
   <div class="topinfo">
     <span id="gmodChip" class="chip">Looking for Garry's Mod...</span>
-    <span class="ver">GMCC <span id="ver">1.0</span></span>
+    <span class="ver">GMCC <span id="ver">2.0</span></span>
   </div>
 </header>
 
@@ -81,6 +81,7 @@
         </div>
 
         <div class="go">
+          <button class="btn" id="bVmf" title="Save a Hammer file (.vmf) of this build, to open in Hammer and keep working on it">Save as VMF</button>
           <button class="btn big" id="bCompile">Compile map</button>
         </div>
       </div>
@@ -116,11 +117,23 @@
 <!-- dialogs -->
 <div class="modal" id="mSetup" hidden>
   <section class="win dlg">
-    <div class="bar"><img src="img/g64.png" alt=""><span>Find Garry's Mod</span></div>
+    <div class="bar"><img src="img/g64.png" alt=""><span id="setupTitle">Find Garry's Mod</span></div>
     <div class="body">
+      <div id="toolsBox" hidden>
+        <p class="note err" id="toolsText"></p>
+        <p class="note">Compile tools folder (only if GMCC can't find them):</p>
+        <div class="field wide"><input id="toolsPath" placeholder="Folder with vbsp.exe, vvis.exe and vrad.exe in it" spellcheck="false"></div>
+        <p class="note err" id="toolsErr"></p>
+        <div class="btnrow">
+          <button class="btn" id="bToolsBrowse">Browse...</button>
+          <button class="btn primary" id="bToolsUse">Use this folder</button>
+        </div>
+        <hr>
+      </div>
+      <div id="gmodBox">
       <img src="img/map.png" alt="" class="wordart small">
-      <p>GMCC couldn't find Garry's Mod by itself. Point it at your <b>GarrysMod</b> folder (the one with <b>gmod.exe</b> in it).</p>
-      <p class="note">Usually: C:\Program Files (x86)\Steam\steamapps\common\GarrysMod</p>
+      <p>GMCC couldn't find Garry's Mod by itself. Point it at your <b>GarrysMod</b> folder (the one with the <b>garrysmod</b> and <b>bin</b> folders in it).</p>
+      <p class="note" id="gmodUsual">Usually: C:\Program Files (x86)\Steam\steamapps\common\GarrysMod</p>
       <div class="field wide"><input id="gmodPath" placeholder="C:\Program Files (x86)\Steam\steamapps\common\GarrysMod" spellcheck="false"></div>
       <p class="note err" id="setupErr"></p>
       <div class="btnrow">
@@ -128,6 +141,8 @@
         <button class="btn" id="bBrowse">Browse...</button>
         <button class="btn primary" id="bUsePath">Use this folder</button>
       </div>
+      </div>
+      <div class="btnrow" id="toolsClose" hidden><button class="btn" id="bSetupClose">Close</button></div>
     </div>
   </section>
 </div>
@@ -226,6 +241,7 @@
         <li>GMCC turns it into a real Source map with Garry's Mod's own compile tools and puts it in your <b>maps</b> folder.</li>
         <li>In Garry's Mod, start a new game and pick your map (it starts with <b>mc_</b>). It works in Sandbox, with friends, anywhere.</li>
         <li>Changed your build? Save it again in Map Creator, then press <b>Update</b> next to the map here.</li>
+        <li>Want to keep working on it in Hammer? Press <b>Save as VMF</b>. It goes in <b>garrysmod/mapsrc</b>.</li>
       </ol>
       <p class="note">Everything comes along: dupes, welds and ropes, signs, checkpoints, hint zones, item spawners, mirrors, security cameras, screens, playermodel ragdolls and NPCs, and vehicles. If your map uses models from addons, GMCC tells you which ones so you can add them as required items on the Workshop. GMCC packs the Map Creator-only stuff into the map and it's rebuilt a second after the map loads. If anything ever gets skipped, GMCC tells you.</p>
       <div class="btnrow"><button class="btn primary" id="bHelpClose">Got it</button></div>

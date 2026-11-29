@@ -8,9 +8,29 @@ Turns your **Garry's Map Creator** saves into real Source maps (`.bsp`) that wor
 
 ## Download
 
-Grab **GMCC.exe** from the [Releases](../../releases) page and run it. No installing needed.
+Grab the one for your computer from the [Releases](../../releases) page. No installing needed.
 
-> Windows may say **"Windows protected your PC"** the first time, because the program isn't signed. Click **More info → Run anyway**.
+| Your computer | Download |
+|---|---|
+| Windows | **GMCC-Windows.exe** |
+| Linux | **GMCC-Linux** |
+| Mac (Apple Silicon) | **GMCC-Mac.zip** *(experimental)* |
+
+> **Windows** may say **"Windows protected your PC"** the first time, because the program isn't signed. Click **More info → Run anyway**.
+
+### Linux and Mac
+
+Garry's Mod's map compile tools (vbsp, vvis, vrad) are Windows programs, so GMCC runs them with **[Wine](https://www.winehq.org/)**. Install it first:
+
+- **Linux:** `sudo apt install wine` (or `sudo dnf install wine`, `sudo pacman -S wine`)
+- **Mac:** `brew install --cask wine-stable` (Apple Silicon Macs may also need Rosetta)
+
+The Linux and Mac versions of Garry's Mod don't always come with those tools. If GMCC says it can't find them, either turn on Proton for Garry's Mod in Steam (right-click it → Properties → Compatibility), which downloads the Windows version that has them, or copy the `bin` folder from a Windows install and pick it in GMCC.
+
+- **Linux:** after downloading, make it runnable: `chmod +x GMCC-Linux`, then `./GMCC-Linux`. GMCC opens in your web browser.
+- **Mac:** unzip it. If macOS says the app is damaged or from an unidentified developer, run `xattr -cr GMCC.app` in Terminal (it isn't signed), then open it. Mac support is experimental. If something breaks, open an issue.
+
+Workshop upload uses Garry's Mod's own Linux / Mac versions of gmad and gmpublish, so it doesn't need Wine.
 
 ## How to use
 
@@ -19,6 +39,7 @@ Grab **GMCC.exe** from the [Releases](../../releases) page and run it. No instal
 3. Pick your save, give the map a name, choose an icon and press **Compile map**.
 4. In Garry's Mod, start a new game and pick your map (it starts with `mc_`).
 5. Changed your build? Save again in Map Creator and press **Update** next to the map in GMCC.
+6. Want to keep working in Hammer? Press **Save as VMF**. It goes in `garrysmod/mapsrc`.
 
 ## What it does
 
@@ -28,6 +49,8 @@ Grab **GMCC.exe** from the [Releases](../../releases) page and run it. No instal
 - Your own pictures from the Assets tab get turned into real textures and packed inside the map
 - Map icons for Garry's Mod's map list, from a picture, a screenshot or a GMC-style icon
 - Remembers your compiled maps so you can update them later
+- **Save as VMF** to open your build in Hammer and keep working on it
+- Windows, Linux and Mac (Linux and Mac use Wine for the compile tools)
 - **Upload to Workshop** button: packs your map and uploads it (or updates it) on the Steam Workshop, with its icon as the Workshop picture
 - Hardy is here too
 
@@ -47,6 +70,8 @@ If anything ever gets skipped, GMCC tells you.
 pip install -r requirements.txt
 python run_gmcc.py
 ```
+
+On Linux you can skip pywebview (`pip install Pillow`): GMCC then opens in your web browser.
 
 `python run_gmcc.py --browser --fake-tools` opens it in your web browser and pretends to compile, which is handy for working on the window.
 
