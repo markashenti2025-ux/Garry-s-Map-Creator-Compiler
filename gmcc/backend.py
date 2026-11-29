@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.2"
+VERSION = "1.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -105,7 +105,7 @@ class Api:
                 except OSError:
                     pass
             maps.append({"map": name, "save": m.get("save"), "compiled": m.get("compiled", 0), "quality": m.get("quality", "normal"),
-                         "ground": m.get("ground", False), "status": status, "icon": icon, "warnings": m.get("warnings", []),
+                         "ground": m.get("ground", False), "status": status, "icon": icon, "warnings": m.get("warnings", []), "needs": m.get("needs", []),
                          "workshopId": m.get("workshop_id")})
         for s in saves:
             s["compiledAs"] = [m["map"] for m in maps if m["save"] == s["name"]]
@@ -271,7 +271,7 @@ class Api:
             if quality not in gmod.QUALITY:
                 quality = "normal"
             self._job = {"kind": "compile", "save": save_name, "map": n, "quality": quality, "stage": "Getting ready...", "step": 0, "pct": 0, "log": [],
-                        "done": False, "ok": False, "error": "", "tips": [], "warnings": [], "started": time.time(), "cancel": False}
+                        "done": False, "ok": False, "error": "", "tips": [], "warnings": [], "needs": [], "started": time.time(), "cancel": False}
             threading.Thread(target=self._compile, args=(gm, save_name, n, quality, bool(ground), icon), daemon=True).start()
             return {"ok": True}
 
@@ -345,6 +345,15 @@ class Api:
                 self._log("Packing extras into the map: %d dupe entities, %d constraints, %d signs, %d mirrors, %d screens, %d checkpoints, %d item spawners, %d music players" % (
                     len(lua["dupes"]), len(lua["constraints"]), len(lua["signs"]), len(lua["mirrors"]), len(lua["screens"]), len(lua["checkpoints"]), len(lua["items"]), len(lua["music"])))
             j["warnings"] = warns
+            # models from addons: which Workshop items players need for this map
+            try:
+                from . import addons
+                j["needs"] = addons.needed(gm, addons.models_in(save), self._log)
+                for a in j["needs"]:
+                    self._log("Uses models from the addon \"%s\"%s" % (a["title"], (" (Workshop " + a["id"] + ")") if a["id"] else ""))
+            except Exception as e:  # never stop a compile over this
+                self._log("Couldn't check which addons the map uses: %s" % e)
+                j["needs"] = []
             vmf_path = os.path.join(work, mapname + ".vmf")
             with open(vmf_path, "w", encoding="utf-8") as fh:
                 fh.write(text)
@@ -401,8 +410,10 @@ class Api:
             elif not os.path.isfile(tp):
                 self.set_icon(mapname, "auto")
 
-            self._cfg.setdefault("maps", {})[mapname] = {"save": save_name, "save_mtime": save_mtime, "compiled": time.time(), "quality": quality,
-                                                        "ground": ground, "warnings": j["warnings"]}
+            # (update the entry, so the Workshop link from an earlier upload is kept)
+            entry = self._cfg.setdefault("maps", {}).setdefault(mapname, {})
+            entry.update({"save": save_name, "save_mtime": save_mtime, "compiled": time.time(), "quality": quality,
+                          "ground": ground, "warnings": j["warnings"], "needs": j.get("needs", [])})
             gmod.save_config(self._cfg)
             j.update(stage="Done! Your map is ready.", pct=100, ok=True)
         except vmf.ExportError as e:
@@ -423,7 +434,7 @@ class Api:
             icon = _data_url(Image.open(tp).convert("RGB").resize((160, 160), Image.LANCZOS), "JPEG")
         pretty = re.sub(r"^mc_", "", mapname).replace("_", " ").strip().title() or mapname
         return {"map": mapname, "id": m.get("workshop_id"), "title": m.get("workshop_title") or pretty,
-                "tags": m.get("workshop_tags") or ["build", "fun"], "allTags": gmod.WORKSHOP_TAGS, "icon": icon,
+                "tags": m.get("workshop_tags") or ["build", "fun"], "allTags": gmod.WORKSHOP_TAGS, "icon": icon, "needs": m.get("needs", []),
                 "tools": bool(gm and gmod.find_tool(gm, "gmad.exe") and gmod.find_tool(gm, "gmpublish.exe")) or self._fake}
 
     def workshop_upload(self, mapname, title, tags, changes="", as_new=False):

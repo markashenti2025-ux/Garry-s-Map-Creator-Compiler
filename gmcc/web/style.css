@@ -200,3 +200,10 @@ pre { max-height: 200px; overflow: auto; background: #000; color: #c8c8c8; font:
 .wsnote .tiny { width: 28px; height: 28px; flex: none; }
 .wslink { color: var(--accent); }
 @media (max-width: 600px) { .wsgrid { grid-template-columns: 1fr; } }
+
+/* addons a map needs */
+.needs { margin-top: 8px; padding: 6px 10px; border: 1px solid #d9a521; background: rgba(255, 200, 60, .15); }
+.needs p { margin: 2px 0; }
+.needs ul { margin: 4px 0; padding-left: 18px; }
+.needs a { color: #1a5fb4; }
+:root.dark .needs a { color: #8cc4ff; }

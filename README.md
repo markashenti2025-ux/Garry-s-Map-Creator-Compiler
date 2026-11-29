@@ -35,6 +35,9 @@ Grab **GMCC.exe** from the [Releases](../../releases) page and run it. No instal
 - Signs, checkpoints, item spawners (that respawn), mirrors, security cameras and screens all work in the compiled map too
 - Health / armor chargers, ammo crates and headcrab canisters
 - "Can be grabbed" off really means it: no physics gun, gravity gun or E-pickup in the compiled map
+- Hint zones show the whole time you're inside (long text wraps), and jump pads launch you even when you're standing still
+- Playermodel ragdolls and NPCs from the Characters tab, and addon cars with their own handling
+- Tells you which Workshop addons your map's models come from, so you can add them as required items
 
 If anything ever gets skipped, GMCC tells you.
 

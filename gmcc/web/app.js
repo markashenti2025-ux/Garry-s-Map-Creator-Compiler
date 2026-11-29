@@ -209,6 +209,7 @@ function finishCompile(p) {
     } else hardySay("Okay, stopped.", "sleepy");
   }
   if (p.warnings.length) html += '<p style="margin:8px 0 0"><b>Skipped / changed:</b></p><ul>' + p.warnings.map((w) => `<li>${esc(w)}</li>`).join("") + "</ul>";
+  if (p.ok && p.kind !== "workshop") html += needsHtml(p.needs, "This map uses models from these addons:");
   box.innerHTML = html;
   show("pResult");
   refresh().then(() => { if (selected) checkName(); });
@@ -250,6 +251,21 @@ async function mapAction(a, map) {
   }
 }
 
+// ------------------------------------------------------------ addons the map needs
+function needsHtml(needs, intro) {
+  if (!needs || !needs.length) return "";
+  const items = needs.map((a) => a.id
+    ? `<li><a href="#" data-ws="${esc(a.id)}">${esc(a.title)}</a></li>`
+    : `<li>${esc(a.title)} <em>(not from the Workshop)</em></li>`).join("");
+  return `<div class="needs"><p><b>${intro}</b></p><ul>${items}</ul><p class="note">On your map's Workshop page: <b>Add/Remove Required Items</b> and add these, so players get them automatically. Without them they see ERROR signs.</p></div>`;
+}
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest("a[data-ws]");
+  if (!a) return;
+  ev.preventDefault();
+  api("open_url", "https://steamcommunity.com/sharedfiles/filedetails/?id=" + a.dataset.ws);
+});
+
 // ------------------------------------------------------------ Steam Workshop
 let wsMap = null;
 async function openWorkshop(map) {
@@ -272,6 +288,7 @@ async function openWorkshop(map) {
     if (on.length > 2) cb.checked = false; // the Workshop allows 2
     box.querySelectorAll("label").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked));
   }));
+  $("wNeeds").innerHTML = needsHtml(w.needs, "Players need these addons:");
   show("mWorkshop");
   hardySay(w.id ? "Updating your map? Write what changed so people know!" : "Ooh, going public! Make sure Steam is open.", "wow");
 }

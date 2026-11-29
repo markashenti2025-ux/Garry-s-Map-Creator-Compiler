@@ -168,6 +168,99 @@ if #music > 0 then
 	net.Receive("GMCC_Music", function(_, ply) for _, m in ipairs(music) do if m.on then send(m, ply) end end end)
 end
 
+-- a box check that counts if ANY part of you touches the zone (works for flat zones on the floor)
+local function inBox(z, e)
+	local p, a, s = vec(z.p), ang(z.a), vec(z.s) / 2
+	local mn, mx = e:WorldSpaceAABB()
+	local lmn, lmx = Vector(math.huge, math.huge, math.huge), Vector(-math.huge, -math.huge, -math.huge)
+	for i = 0, 7 do
+		local c = WorldToLocal(Vector(bit.band(i, 1) > 0 and mx.x or mn.x, bit.band(i, 2) > 0 and mx.y or mn.y, bit.band(i, 4) > 0 and mx.z or mn.z), angle_zero, p, a)
+		lmn.x, lmn.y, lmn.z = math.min(lmn.x, c.x), math.min(lmn.y, c.y), math.min(lmn.z, c.z)
+		lmx.x, lmx.y, lmx.z = math.max(lmx.x, c.x), math.max(lmx.y, c.y), math.max(lmx.z, c.z)
+	end
+	return lmx.x >= -s.x and lmn.x <= s.x and lmx.y >= -s.y and lmn.y <= s.y and lmx.z >= -s.z and lmn.z <= s.z
+end
+
+-- hint zones: a message on screen the whole time you stand inside (the last one you walked into wins)
+local hints = data.hints or {}
+if #hints > 0 then
+	timer.Create("GMCC_Hints", 0.15, 0, function()
+		for _, ply in ipairs(player.GetAll()) do
+			local now, prev = {}, ply.GMCC_InHint or {}
+			if ply:Alive() then for _, h in ipairs(hints) do if inBox(h, ply) then now[h] = true end end end
+			for h in pairs(now) do if not prev[h] then ply.GMCC_HintZone = h end end
+			if not now[ply.GMCC_HintZone or false] then ply.GMCC_HintZone = next(now) end
+			ply.GMCC_InHint = now
+			local want = ply.GMCC_HintZone and tostring(ply.GMCC_HintZone.msg or "") or ""
+			if ply:GetNWString("GMCC_Hint", "") ~= want then ply:SetNWString("GMCC_Hint", want) end
+		end
+	end)
+end
+
+-- jump pads: Source can't push a player who's standing still on the ground, so launch them here
+local pads = data.jumppads or {}
+if #pads > 0 then
+	timer.Create("GMCC_JumpPads", 0.05, 0, function()
+		for _, ply in ipairs(player.GetAll()) do
+			if ply:Alive() and ply:IsOnGround() and ply:GetMoveType() == MOVETYPE_WALK then
+				for _, z in ipairs(pads) do
+					if inBox(z, ply) then
+						local sp = tonumber(z.speed) or 600
+						ply:SetGroundEntity(NULL)
+						ply:SetVelocity(Vector(0, 0, sp - ply:GetVelocity().z))
+						break
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- playermodel ragdolls: stand where they were in Map Creator (frozen unless they were unanchored)
+for _, r in ipairs(data.ragdolls or {}) do
+	pcall(function()
+		if not util.IsValidModel(r.mdl or "") then print("[GMCC] Missing model (is its addon installed?): " .. tostring(r.mdl)) return end
+		local e = ents.Create("prop_ragdoll")
+		if not IsValid(e) then return end
+		e:SetModel(r.mdl)
+		local p, a = vec(r.p), ang(r.a)
+		e:SetPos(p) e:SetAngles(a)
+		e:Spawn() e:Activate()
+		if r.skin then e:SetSkin(tonumber(r.skin) or 0) end
+		if r.mat and r.mat ~= "" then e:SetMaterial(r.mat) end
+		if istable(r.col) then e:SetColor(Color(r.col[1] or 255, r.col[2] or 255, r.col[3] or 255, r.col[4] or 255)) end
+		local root = e:GetPhysicsObjectNum(0)
+		local op, oa = IsValid(root) and root:GetPos() or e:GetPos(), IsValid(root) and root:GetAngles() or e:GetAngles()
+		for i = 0, e:GetPhysicsObjectCount() - 1 do
+			local ph = e:GetPhysicsObjectNum(i)
+			if IsValid(ph) then
+				local lp, la = WorldToLocal(ph:GetPos(), ph:GetAngles(), op, oa)
+				local wp, wa = LocalToWorld(lp, la, p, a)
+				ph:SetPos(wp) ph:SetAngles(wa)
+				ph:EnableMotion(not r.frozen)
+				if not r.frozen then ph:Wake() end
+			end
+		end
+	end)
+end
+
+-- playermodel NPCs: a citizen wearing the model (friendly with a pistol, or an enemy with an SMG)
+for _, n in ipairs(data.npcs or {}) do
+	pcall(function()
+		if not util.IsValidModel(n.mdl or "") then print("[GMCC] Missing model (is its addon installed?): " .. tostring(n.mdl)) return end
+		local e = ents.Create("npc_citizen")
+		if not IsValid(e) then return end
+		e:SetKeyValue("citizentype", "4")
+		e:SetKeyValue("model", n.mdl)
+		e:SetKeyValue("additionalequipment", n.enemy and "weapon_smg1" or "weapon_pistol")
+		e:SetKeyValue("spawnflags", "9216")
+		e:SetPos(vec(n.p)) e:SetAngles(Angle(0, ang(n.a).y, 0))
+		e:Spawn() e:Activate()
+		e:SetModel(n.mdl)
+		if n.enemy then e:AddRelationship("player D_HT 99") end
+	end)
+end
+
 -- signs, mirrors, screens and music are handled by each player's game: tell it to run its script
 if data.client then
 	local code = "local s=file.Read('gmcc/" .. MAP .. "_cl.txt','BSP') or file.Read('gmcc/" .. MAP .. "_cl.txt','GAME') if s then RunString(s,'GMCC') end"
@@ -366,6 +459,43 @@ hook.Add("PostDrawTranslucentRenderables", "GMCC_Signs", function(depth, sky)
 	if sky or inRender then return end
 	drawSigns()
 end)
+-- ---------- hint zones (wrapped text, the whole time you're inside) ----------
+if #(data.hints or {}) > 0 then
+	local function wrapLines(text, font, maxW)
+		surface.SetFont(font)
+		local out = {}
+		text = string.gsub(text, "|", "\n")
+		for _, para in ipairs(string.Explode("\n", text)) do
+			local line = ""
+			for word in string.gmatch(para, "%S+") do
+				local try = line == "" and word or (line .. " " .. word)
+				if surface.GetTextSize(try) > maxW and line ~= "" then out[#out + 1] = line line = word else line = try end
+			end
+			out[#out + 1] = line
+		end
+		return out
+	end
+	local hintA, lastHint, lines, key = 0, "", {}, ""
+	hook.Add("HUDPaint", "GMCC_Hint", function()
+		local h = LocalPlayer():GetNWString("GMCC_Hint", "")
+		if h ~= "" then lastHint = h end
+		hintA = math.Approach(hintA, h ~= "" and 1 or 0, FrameTime() * 4)
+		if hintA <= 0 then return end
+		local font = "DermaLarge"
+		if lastHint .. ScrW() ~= key then key = lastHint .. ScrW() lines = wrapLines(lastHint, font, math.floor(ScrW() * 0.6)) end
+		surface.SetFont(font)
+		local tw, lh = 0, select(2, surface.GetTextSize("Ag"))
+		for _, l in ipairs(lines) do tw = math.max(tw, (surface.GetTextSize(l))) end
+		local w, hh = tw + 40, lh * #lines + 20
+		local x, y = ScrW() / 2 - w / 2, math.min(ScrH() * 0.72, ScrH() - hh - 20)
+		draw.RoundedBox(6, x, y, w, hh, Color(20, 20, 30, 210 * hintA))
+		surface.SetDrawColor(255, 200, 60, 255 * hintA)
+		surface.DrawOutlinedRect(x, y, w, hh, 2)
+		for i, l in ipairs(lines) do
+			draw.SimpleText(l, font, ScrW() / 2, y + 10 + (i - 1) * lh, Color(255, 255, 255, 255 * hintA), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+		end
+	end)
+end
 '''
 
 # what the lua_run entity itself runs (short: a keyvalue can't be very long, and can't contain double quotes)

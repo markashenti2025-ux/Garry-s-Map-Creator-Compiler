@@ -104,7 +104,8 @@ class Builder:
         self.lua_cons = []
         self.lua = None
         self.nograb = set()      # "Can be grabbed" off: blocked for the physics gun + gravity gun
-        self.extra = {"signs": [], "mirrors": [], "screens": [], "cameras": [], "checkpoints": [], "items": [], "music": []}
+        self.extra = {"signs": [], "mirrors": [], "screens": [], "cameras": [], "checkpoints": [], "items": [], "music": [],
+                      "hints": [], "jumppads": [], "ragdolls": [], "npcs": []}
         self.fog = False
         self.weather = None
         self.biggest_floor = None
@@ -543,7 +544,8 @@ class Builder:
         if o.get("kind") == "vehicle":
             if o.get("mdl"):
                 kv["model"] = o["mdl"]
-            kv["vehiclescript"] = self.VEHICLE_SCRIPTS.get(cls, "scripts/vehicles/prisoner_pod.txt")
+            # the car's own handling script (addon cars have their own); HL2's as a fallback
+            kv["vehiclescript"] = o.get("vscript") or self.VEHICLE_SCRIPTS.get(cls, "scripts/vehicles/prisoner_pod.txt")
         self.no_grab(o, kv)
         self.entity(cls, kv)
         self.grow(self.pos(o), 64)
@@ -577,19 +579,20 @@ class Builder:
             kv.update(damage=-self.pnum(o, "hps"), damagetype=0)
         elif zone == "push":
             cls = "trigger_push"
-            a = self.ang(o) if self.prop(o, "dir") == "forward" else (-90, 0, 0)
+            up = self.prop(o, "dir") != "forward"
+            a = self.ang(o) if not up else (-90, 0, 0)
             kv.update(pushdir="%s %s 0" % (num(a[0]), num(a[1])), speed=self.pnum(o, "force"))
+            if up and flags & 1:
+                # Source's trigger_push can't lift a player who's standing still on the ground
+                # (known engine bug), so GMCC's Lua launches them, like in Map Creator
+                self.extra["jumppads"].append({"p": o.get("p"), "a": o.get("a"), "s": o.get("s"), "speed": self.pnum(o, "force")})
         elif zone == "grav":
             cls = "trigger_gravity"
             kv["gravity"] = self.pnum(o, "gravity")
         elif zone == "hint":
-            # a game_text that shows while you walk in
-            tn = "mc_hint_%d" % self.oid(o)
-            self.entity("game_text", {"targetname": tn, "origin": vstr(self.pos(o)), "message": self.prop(o, "msg"), "x": -1, "y": 0.75,
-                                      "effect": 0, "color": "255 230 80", "color2": "255 255 255", "fadein": 0.2, "fadeout": 0.5,
-                                      "holdtime": 3, "fxtime": 0.25, "channel": 2, "spawnflags": 0})
-            outs.append(("OnStartTouch", "%s,Display,,0,-1" % tn))
-            kv["wait"] = 3
+            # shown by GMCC's Lua the whole time you're inside (wraps long text, keeps quotes),
+            # the same as in Map Creator. The trigger is still here for its links.
+            self.extra["hints"].append({"p": o.get("p"), "a": o.get("a"), "s": o.get("s"), "msg": self.prop(o, "msg") or ""})
         if cls == "trigger_once":
             kv.pop("wait", None)
         self.entity(cls, kv, [brush], outs)
@@ -751,7 +754,7 @@ class Builder:
         self.lua = {"dupes": self.lua_dupes, "constraints": self.lua_cons, "freeze": freeze, "unfreeze": unfreeze}
         self.lua.update(self.extra)
         self.lua["nograb"] = sorted(self.nograb)
-        self.lua["client"] = bool(self.extra["signs"] or self.extra["mirrors"] or self.extra["screens"] or self.extra["music"])
+        self.lua["client"] = bool(self.extra["signs"] or self.extra["mirrors"] or self.extra["screens"] or self.extra["music"] or self.extra["hints"])
         if self.extra["screens"] and not self.extra["cameras"]:
             self.warn("A Screen has no Security camera to show")
         mapname = self.opts.get("map") or "map"
@@ -861,6 +864,18 @@ class Builder:
                 self.export_prop(o)
             elif kind == "npc":
                 self.export_npc(o)
+            elif kind == "ragdoll":
+                # made by GMCC's Lua (a ragdoll's position is its middle bone, which Hammer can't place)
+                if o.get("mdl") or o.get("key"):
+                    self.extra["ragdolls"].append({"p": o.get("p"), "a": o.get("a"), "mdl": o.get("mdl") or o.get("key"), "frozen": o.get("frozen") is not False,
+                                                   "col": o.get("col"), "mat": o.get("mat") or "", "skin": o.get("skin") or 0})
+                    self.grow(self.pos(o), 96)
+            elif kind == "pmnpc":
+                key = o.get("key") or ""
+                mdl = key[2:] if key[1:2] == "|" else o.get("mdl")
+                if mdl:
+                    self.extra["npcs"].append({"p": o.get("p"), "a": o.get("a"), "mdl": mdl, "enemy": key.startswith("e|")})
+                    self.grow(self.pos(o), 64)
             elif kind == "dupe":
                 if o.get("dupe"):
                     self.lua_dupes.append({"id": self.oid(o), "p": o.get("p"), "a": o.get("a"), "dupe": o["dupe"], "col": o.get("col"), "mat": o.get("mat") or ""})
