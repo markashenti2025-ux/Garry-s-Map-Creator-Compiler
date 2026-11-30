@@ -67,6 +67,7 @@ Workshop upload uses Garry's Mod's own Linux / Mac versions of gmad and gmpublis
 - Change level nodes: compiled maps link up into a campaign, and players keep their weapons, health, armor and items
 - AI nodes and air nodes you place (or generate) in Map Creator go into the map as info_node / info_node_air
 - Retextured props (whole model or single parts) keep their textures
+- Posed ragdolls keep their pose, and bodygroups carry over
 - Your own music and sounds (from garrysmod/sound) get packed into the map
 - Headcrab canisters launch from inside the map instead of crashing into the sky
 

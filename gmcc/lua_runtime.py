@@ -229,6 +229,7 @@ for _, r in ipairs(data.ragdolls or {}) do
 		e:Spawn() e:Activate()
 		if r.skin then e:SetSkin(tonumber(r.skin) or 0) end
 		if r.mat and r.mat ~= "" then e:SetMaterial(r.mat) end
+		for _, b in ipairs(r.bg or {}) do if istable(b) then e:SetBodygroup(tonumber(b[1]) or 0, tonumber(b[2]) or 0) end end
 		if istable(r.col) then e:SetColor(Color(r.col[1] or 255, r.col[2] or 255, r.col[3] or 255, r.col[4] or 255)) end
 		local root = e:GetPhysicsObjectNum(0)
 		local op, oa = IsValid(root) and root:GetPos() or e:GetPos(), IsValid(root) and root:GetAngles() or e:GetAngles()
@@ -239,6 +240,15 @@ for _, r in ipairs(data.ragdolls or {}) do
 				local wp, wa = LocalToWorld(lp, la, p, a)
 				ph:SetPos(wp) ph:SetAngles(wa)
 				ph:EnableMotion(not r.frozen)
+				if not r.frozen then ph:Wake() end
+			end
+		end
+		-- the pose from Map Creator's poser (every bone, relative to the root bone)
+		for _, b in ipairs(r.pose or {}) do
+			local ph = istable(b) and e:GetPhysicsObjectNum(tonumber(b[1]) or -1)
+			if IsValid(ph) and isvector(b[2]) and isangle(b[3]) then
+				local wp, wa = LocalToWorld(b[2], b[3], p, a)
+				ph:EnableMotion(true) ph:SetPos(wp) ph:SetAngles(wa) ph:EnableMotion(not r.frozen)
 				if not r.frozen then ph:Wake() end
 			end
 		end
@@ -511,6 +521,9 @@ if dnd then
 			end)
 		end
 		SetGlobalFloat("GMCC_DayDark", dark)
+		-- night: the map's real light dims (light style "m" = normal ... "b" = almost black)
+		local st = string.char(109 - math.Round(math.Clamp(dark, 0, 1) * 11))
+		if st ~= dn.style then dn.style = st engine.LightStyle(0, st) end
 	end
 	apply()
 	timer.Create("GMCC_DayNight", 0.5, 0, function()
@@ -617,6 +630,7 @@ for _, r in ipairs(data.retex or {}) do
 	for _, e in ipairs(ents.FindByName(r.name)) do
 		if (r.mat or "") ~= "" then e:SetMaterial(r.mat) end
 		for _, s in ipairs(r.sub or {}) do e:SetSubMaterial(tonumber(s[1]) or 0, s[2] or "") end
+		for _, b in ipairs(r.bg or {}) do if istable(b) then e:SetBodygroup(tonumber(b[1]) or 0, tonumber(b[2]) or 0) end end
 	end
 end
 
@@ -986,12 +1000,20 @@ if #(data.overlays or {}) > 0 then
 	end)
 end
 
+-- ---------- night: reload the lightmaps when the server dims the map's light ----------
+if #(data.daynight or {}) > 0 then
+	local last = "m"
+	timer.Create("GMCC_NightLight", 0.5, 0, function()
+		local st = string.char(109 - math.Round(math.Clamp(GetGlobalFloat("GMCC_DayDark", 0), 0, 1) * 11))
+		if st ~= last then last = st render.RedownloadAllLightmaps(true) end
+	end)
+end
+
 -- ---------- colour correction + night darkness ----------
 if #(data.colorfx or {}) > 0 or #(data.daynight or {}) > 0 then
 	hook.Add("RenderScreenspaceEffects", "GMCC_ColorFX", function()
-		local dark = math.Clamp(GetGlobalFloat("GMCC_DayDark", 0), 0, 1)
 		local br, ct, co, mr, mg, mb = 0, 1, 1, 0, 0, 0
-		local any = dark > 0.01
+		local any = false
 		for _, c in ipairs(data.colorfx or {}) do
 			if GetGlobalBool("GMCC_CFX" .. c.id, false) then
 				any = true
@@ -1004,10 +1026,6 @@ if #(data.colorfx or {}) > 0 or #(data.daynight or {}) > 0 then
 			end
 		end
 		if not any then return end
-		-- night: the baked light can't change, so the screen gets darker instead
-		br = br - 0.12 * dark
-		ct = ct * (1 - 0.45 * dark)
-		co = co * (1 - 0.3 * dark)
 		DrawColorModify({ ["$pp_colour_addr"] = 0, ["$pp_colour_addg"] = 0, ["$pp_colour_addb"] = 0, ["$pp_colour_brightness"] = br, ["$pp_colour_contrast"] = ct,
 			["$pp_colour_colour"] = co, ["$pp_colour_mulr"] = mr * 2, ["$pp_colour_mulg"] = mg * 2, ["$pp_colour_mulb"] = mb * 2 })
 	end)

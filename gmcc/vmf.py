@@ -580,14 +580,14 @@ class Builder:
         sc = float(o.get("sc") or 1)
         if abs(sc - 1) > 0.001:
             kv["modelscale"] = num(sc)
-        if o.get("mat") or o.get("submat"):
+        if o.get("mat") or o.get("submat") or o.get("bg"):
             # retextured props: GMCC's Lua puts the textures back on when the map loads
             mat = o.get("mat") or ""
             subs = [[int(sm[0]), str(sm[1])] for sm in (o.get("submat") or []) if isinstance(sm, (list, tuple)) and len(sm) >= 2]
             if mat.startswith("img:") or any(s[1].startswith("img:") for s in subs):
                 self.warn("Your own pictures on props don't carry over (only on parts / terrain)")
             else:
-                self.extra["retex"].append({"name": self.tname(o), "mat": mat, "sub": subs})
+                self.extra["retex"].append({"name": self.tname(o), "mat": mat, "sub": subs, "bg": o.get("bg")})
         self.no_grab(o, kv)
         if o.get("nophys"):
             kv["_nograb"] = True
@@ -896,7 +896,7 @@ class Builder:
                 return
             base.update(minutes=n("minutes"), start=n("start"), on=b("on"))
             self.extra["daynight"].append(base)
-            self.warn("Day / night in the compiled map changes the sky and darkens things at night, but the baked sunlight and shadows stay put")
+            self.warn("Day / night in the compiled map: the sky changes and the map's light dims at night, but shadows stay where the baked sun put them")
 
     # ---------------------------------------------------------- dupes + constraints (rebuilt by Lua in the map)
     def plan_constraints(self):
@@ -1089,7 +1089,8 @@ class Builder:
             # made by GMCC's Lua (a ragdoll's position is its middle bone, which Hammer can't place)
             if o.get("mdl") or o.get("key"):
                 self.extra["ragdolls"].append({"p": o.get("p"), "a": o.get("a"), "mdl": o.get("mdl") or o.get("key"), "frozen": o.get("frozen") is not False,
-                                               "col": o.get("col"), "mat": o.get("mat") or "", "skin": o.get("skin") or 0})
+                                               "col": o.get("col"), "mat": o.get("mat") or "", "skin": o.get("skin") or 0,
+                                               "pose": o.get("pose"), "bg": o.get("bg")})
                 self.grow(self.pos(o), 96)
         elif kind == "pmnpc":
             key = o.get("key") or ""
