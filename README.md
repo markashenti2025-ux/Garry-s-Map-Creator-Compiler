@@ -50,6 +50,7 @@ Workshop upload uses Garry's Mod's own Linux / Mac versions of gmad and gmpublis
 - Map icons for Garry's Mod's map list, from a picture, a screenshot or a GMC-style icon
 - Remembers your compiled maps so you can update them later
 - **Save as VMF** to open your build in Hammer and keep working on it
+- **3D skyboxes and skybox textures** from Map Creator's Sky tab (the skybox area becomes a real sky_camera room)
 - Windows, Linux and Mac (Linux and Mac use Wine for the compile tools)
 - **Upload to Workshop** button: packs your map and uploads it (or updates it) on the Steam Workshop, with its icon as the Workshop picture
 - Hardy is here too

@@ -25,6 +25,12 @@ def num(n):
 
 
 def vstr(v): return "%s %s %s" % (num(v[0]), num(v[1]), num(v[2]))
+# 3D skybox: same numbers as Map Creator's sh_sky3d.lua
+SKY_SCALE = 16
+SKY_MINS = (-1024.0, -1024.0, -256.0)
+SKY_MAXS = (1024.0, 1024.0, 768.0)
+
+
 def add(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
 def sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 def mul(a, s): return (a[0] * s, a[1] * s, a[2] * s)
@@ -836,6 +842,59 @@ class Builder:
         return {}
 
     # ---------------------------------------------------------- the whole map
+    def export_obj(self, o):
+        c, kind = o.get("c"), o.get("kind", "prop")
+        if c == "mc_block" or kind == "part":
+            self.export_part(o)
+        elif c == "mc_water" or kind == "water":
+            self.export_water(o)
+        elif c == "mc_terrain" or kind == "terrain":
+            self.export_terrain(o)
+        elif kind == "node":
+            self.export_node(o)
+        elif kind == "prop":
+            self.export_prop(o)
+        elif kind == "npc":
+            self.export_npc(o)
+        elif kind == "ragdoll":
+            # made by GMCC's Lua (a ragdoll's position is its middle bone, which Hammer can't place)
+            if o.get("mdl") or o.get("key"):
+                self.extra["ragdolls"].append({"p": o.get("p"), "a": o.get("a"), "mdl": o.get("mdl") or o.get("key"), "frozen": o.get("frozen") is not False,
+                                               "col": o.get("col"), "mat": o.get("mat") or "", "skin": o.get("skin") or 0})
+                self.grow(self.pos(o), 96)
+        elif kind == "pmnpc":
+            key = o.get("key") or ""
+            mdl = key[2:] if key[1:2] == "|" else o.get("mdl")
+            if mdl:
+                self.extra["npcs"].append({"p": o.get("p"), "a": o.get("a"), "mdl": mdl, "enemy": key.startswith("e|")})
+                self.grow(self.pos(o), 64)
+        elif kind == "dupe":
+            if o.get("dupe"):
+                self.lua_dupes.append({"id": self.oid(o), "p": o.get("p"), "a": o.get("a"), "dupe": o["dupe"], "col": o.get("col"), "mat": o.get("mat") or ""})
+                if o.get("nophys"):
+                    self.nograb.add(self.oid(o))
+                self.grow(self.pos(o), 128)
+            else:
+                self.warn("A pasted entity had no dupe data and was skipped")
+        else:
+            self.export_generic(o)
+
+    def skyname(self):
+        """The skybox texture picked in Map Creator (Toolbox > Sky), or the painted sky."""
+        tex = str((self.save.get("sky") or {}).get("skytex") or "")
+        return tex if re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", tex) else "painted"
+
+    def in_sky_area(self, o, p):
+        l = sub(p, o)
+        return all(SKY_MINS[i] <= l[i] <= SKY_MAXS[i] for i in range(3))
+
+    def main_box(self):
+        """The map's sealed box (same margins as the sky walls below)."""
+        if self.mins[0] == math.inf:
+            return None
+        return ((self.mins[0] - 512 - 16, self.mins[1] - 512 - 16, self.mins[2] - 256 - 16),
+                (self.maxs[0] + 512 + 16, self.maxs[1] + 512 + 16, self.maxs[2] + 1024 + 16))
+
     def build(self):
         # first pass: which things are link / laser targets (they must stay entities)
         for o in self.objs:
@@ -848,44 +907,38 @@ class Builder:
                     if want and t.get("name") == want:
                         self.targets.add(self.oid(t))
         self.plan_constraints()
-        count = 0
+        # 3D skybox: things in the skybox area are built in their own sealed room with a sky_camera
+        sky3d = self.save.get("sky3d") or {}
+        sky_o = parse3(sky3d.get("origin")) if sky3d.get("on") and sky3d.get("origin") is not None else None
+        sky_objs, main_objs = [], []
         for o in self.objs:
-            c, kind = o.get("c"), o.get("kind", "prop")
-            count += 1
-            if c == "mc_block" or kind == "part":
-                self.export_part(o)
-            elif c == "mc_water" or kind == "water":
-                self.export_water(o)
-            elif c == "mc_terrain" or kind == "terrain":
-                self.export_terrain(o)
-            elif kind == "node":
-                self.export_node(o)
-            elif kind == "prop":
-                self.export_prop(o)
-            elif kind == "npc":
-                self.export_npc(o)
-            elif kind == "ragdoll":
-                # made by GMCC's Lua (a ragdoll's position is its middle bone, which Hammer can't place)
-                if o.get("mdl") or o.get("key"):
-                    self.extra["ragdolls"].append({"p": o.get("p"), "a": o.get("a"), "mdl": o.get("mdl") or o.get("key"), "frozen": o.get("frozen") is not False,
-                                                   "col": o.get("col"), "mat": o.get("mat") or "", "skin": o.get("skin") or 0})
-                    self.grow(self.pos(o), 96)
-            elif kind == "pmnpc":
-                key = o.get("key") or ""
-                mdl = key[2:] if key[1:2] == "|" else o.get("mdl")
-                if mdl:
-                    self.extra["npcs"].append({"p": o.get("p"), "a": o.get("a"), "mdl": mdl, "enemy": key.startswith("e|")})
-                    self.grow(self.pos(o), 64)
-            elif kind == "dupe":
-                if o.get("dupe"):
-                    self.lua_dupes.append({"id": self.oid(o), "p": o.get("p"), "a": o.get("a"), "dupe": o["dupe"], "col": o.get("col"), "mat": o.get("mat") or ""})
-                    if o.get("nophys"):
-                        self.nograb.add(self.oid(o))
-                    self.grow(self.pos(o), 128)
-                else:
-                    self.warn("A pasted entity had no dupe data and was skipped")
+            if sky_o and self.in_sky_area(sky_o, self.pos(o)):
+                sky_objs.append(o)
             else:
-                self.export_generic(o)
+                main_objs.append(o)
+        count = 0
+        for o in main_objs:
+            count += 1
+            self.export_obj(o)
+        self.sky_room = None
+        if sky_objs:
+            # the skybox area must stay clear of the map (and its sky walls)
+            mn, mx = add(sky_o, SKY_MINS), add(sky_o, SKY_MAXS)
+            M = self.main_box()
+            if M and mn[0] < M[1][0] + 32 and mx[0] > M[0][0] - 32 and mn[1] < M[1][1] + 32 and mx[1] > M[0][1] - 32 \
+                    and mn[2] < M[1][2] + 32 and mx[2] > M[0][2] - 32:
+                self.warn("The 3D skybox area is too close to your map, so it was skipped. Move it (Toolbox > Sky > Put the skybox area here) somewhere further away")
+            elif any(abs(v) > 15900 for v in mn + mx):
+                self.warn("The 3D skybox area is too close to the edge of the world, so it was skipped. Move it closer to the middle")
+            else:
+                # build it with its own bounds (so the map's sky walls don't swallow it)
+                keep = (list(self.mins), list(self.maxs), self.biggest_floor, self.spawns)
+                for o in sky_objs:
+                    count += 1
+                    self.export_obj(o)
+                self.mins, self.maxs, self.biggest_floor, self.spawns = keep
+                self.sky_room = (mn, mx)
+                self.entity("sky_camera", {"origin": vstr(sky_o), "angles": "0 0 0", "scale": SKY_SCALE, "fogenable": 0, "use_angles": 0})
         self.finish_lua()
         if count == 0 or self.mins[0] == math.inf:
             raise ExportError("This save is empty, so there's nothing to compile.")
@@ -916,6 +969,15 @@ class Builder:
         self.world.append(a((maxs[0], mins[1] - T, mins[2]), (maxs[0] + T, maxs[1] + T, maxs[2]), SKY))
         self.world.append(a((mins[0], mins[1] - T, mins[2]), (maxs[0], mins[1], maxs[2]), SKY))
         self.world.append(a((mins[0], maxs[1], mins[2]), (maxs[0], maxs[1] + T, maxs[2]), SKY))
+        # the 3D skybox room gets its own sky walls
+        if self.sky_room:
+            smn, smx = self.sky_room
+            self.world.append(a((smn[0] - T, smn[1] - T, smx[2]), (smx[0] + T, smx[1] + T, smx[2] + T), SKY))
+            self.world.append(a((smn[0] - T, smn[1] - T, smn[2] - T), (smx[0] + T, smx[1] + T, smn[2]), SKY))
+            self.world.append(a((smn[0] - T, smn[1] - T, smn[2]), (smn[0], smx[1] + T, smx[2]), SKY))
+            self.world.append(a((smx[0], smn[1] - T, smn[2]), (smx[0] + T, smx[1] + T, smx[2]), SKY))
+            self.world.append(a((smn[0], smn[1] - T, smn[2]), (smx[0], smn[1], smx[2]), SKY))
+            self.world.append(a((smn[0], smx[1], smn[2]), (smx[0], smx[1] + T, smx[2]), SKY))
         # falling off the bottom kills you
         self.entity("trigger_hurt", {"spawnflags": 3, "damage": 100000, "damagetype": 0},
                     [a(tuple(mins), (maxs[0], maxs[1], mins[2] + 48), "tools/toolstrigger")])
@@ -938,7 +1000,7 @@ class Builder:
 
         vmf = ('versioninfo\n{\n\t"editorversion" "400"\n\t"editorbuild" "8000"\n\t"mapversion" "1"\n\t"formatversion" "100"\n\t"prefab" "0"\n}\n'
                "visgroups\n{\n}\nviewsettings\n{\n}\n"
-               'world\n{\n\t"id" "1"\n\t"mapversion" "1"\n\t"classname" "worldspawn"\n\t"skyname" "painted"\n\t"maxpropscreenwidth" "-1"\n'
+               'world\n{\n\t"id" "1"\n\t"mapversion" "1"\n\t"classname" "worldspawn"\n\t"skyname" "%s"\n' % self.skyname() + '\t"maxpropscreenwidth" "-1"\n'
                '\t"comment" "Made with Garry\'s Map Creator + GMCC"\n'
                + "".join(self.world) + "}\n" + "".join(self.ents)
                + 'cameras\n{\n\t"activecamera" "-1"\n}\ncordon\n{\n\t"mins" "(-1024 -1024 -1024)"\n\t"maxs" "(1024 1024 1024)"\n\t"active" "0"\n}\n')
