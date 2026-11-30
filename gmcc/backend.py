@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.5"
+VERSION = "1.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -411,6 +411,11 @@ class Api:
                 packed.append(("gmcc/%s_cl.txt" % mapname, cpath))
             self._log("Packing extras into the map: %d dupe entities, %d constraints, %d signs, %d mirrors, %d screens, %d checkpoints, %d item spawners, %d music players" % (
                 len(lua["dupes"]), len(lua["constraints"]), len(lua["signs"]), len(lua["mirrors"]), len(lua["screens"]), len(lua["checkpoints"]), len(lua["items"]), len(lua["music"])))
+            new = [(k, len(lua.get(k) or [])) for k in ("collects", "keydoors", "weapons", "patrols", "cuts", "overlays", "colorfx", "wins", "daynight")]
+            if any(n for _, n in new):
+                self._log("Map Creator 2.3 nodes run by GMCC's Lua: " + ", ".join("%d %s" % (n, k) for k, n in new if n))
+            if lua.get("nav"):
+                self._log("Navmesh: %d squares (rebuilt when the map loads, plus AI nodes)" % len(lua["nav"][0]["list"]))
         j["warnings"] = warns
         # models from addons: which Workshop items players need for this map
         try:

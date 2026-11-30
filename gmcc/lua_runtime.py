@@ -15,6 +15,7 @@ local function rd(p) return file.Read(p, "BSP") or file.Read(p, "GAME") end
 local raw = rd("gmcc/" .. MAP .. "_data.txt")
 local data = raw and util.JSONToTable(raw)
 if not data then print("[GMCC] Couldn't read the extra data for " .. MAP) return end
+GMCC_LastRun = CurTime()
 
 local made = {}
 local function find(id)
@@ -261,6 +262,294 @@ for _, n in ipairs(data.npcs or {}) do
 	end)
 end
 
+-- ================= 2.3 nodes (collectibles, keys, weapons, patrols, win screen, cutscenes, jumpscares...) =================
+local function alive(p) return IsValid(p) and p:IsPlayer() and p:Alive() end
+local function who(w, act)
+	if w == "all" then
+		local t = {}
+		for _, p in ipairs(player.GetAll()) do if p:Alive() then t[#t + 1] = p end end
+		return t
+	end
+	return alive(act) and { act } or {}
+end
+local function fireOut(name, act) local r = ents.FindByName(name .. "_out")[1] if IsValid(r) then r:Fire("Trigger", "", 0, act) end end
+-- links into these nodes hit named logic_relays; the inputs are caught here
+local relays = {}
+local FIRE = { trigger = true, enable = true, toggle = true }
+hook.Add("AcceptInput", "GMCC_Nodes", function(ent, input, activator)
+	local f = relays[ent:GetName()]
+	if not f then return end
+	f(string.lower(input), activator)
+	return true
+end)
+
+-- collectibles + the inventory
+local function sendInv(p) p:SetNWString("GMCC_Inv", util.TableToJSON(p.GMCC_Inv or {})) end
+for _, p in ipairs(player.GetAll()) do p.GMCC_Inv = {} sendInv(p) end
+hook.Add("PlayerInitialSpawn", "GMCC_Inv", function(p) p.GMCC_Inv = {} end)
+local cols = data.collects or {}
+local function spawnCol(c)
+	local mdl = util.IsValidModel(c.mdl or "") and c.mdl or "models/props_junk/PopCan01a.mdl"
+	local e = ents.Create("prop_dynamic")
+	if not IsValid(e) then return end
+	e:SetModel(mdl)
+	e:SetPos(vec(c.p) + Vector(0, 0, 16))
+	e:SetAngles(ang(c.a))
+	e:SetKeyValue("solid", "0")
+	e:Spawn()
+	e:SetNotSolid(true)
+	e:SetNWBool("GMCC_Spin", c.spin == true)
+	local g = c.color or { 255, 220, 60 }
+	e:SetNWVector("GMCC_Glow", Vector(g[1] or 255, g[2] or 220, g[3] or 60))
+	c.ent, c.gone = e, nil
+end
+if #cols > 0 then
+	for _, c in ipairs(cols) do spawnCol(c) end
+	timer.Create("GMCC_Collect", 0.1, 0, function()
+		for _, c in ipairs(cols) do
+			if IsValid(c.ent) then
+				local ip = c.ent:GetPos()
+				for _, p in ipairs(player.GetAll()) do
+					if p:Alive() and (p:GetPos() + Vector(0, 0, 36)):DistToSqr(ip) < 3600 then
+						c.ent:Remove()
+						c.gone = CurTime()
+						p.GMCC_Inv = p.GMCC_Inv or {}
+						local name = c.item or "Item"
+						p.GMCC_Inv[name] = (p.GMCC_Inv[name] or 0) + 1
+						sendInv(p)
+						if c.sound and c.sound ~= "" then p:EmitSound(c.sound, 75, 100) end
+						p:PrintMessage(HUD_PRINTCENTER, name .. "  x" .. p.GMCC_Inv[name])
+						local goal = tonumber(c.goal) or 0
+						if goal <= 0 or p.GMCC_Inv[name] == goal then fireOut(c.name, p) end
+						break
+					end
+				end
+			elseif c.gone and (tonumber(c.respawn) or 0) > 0 and CurTime() - c.gone >= tonumber(c.respawn) then
+				spawnCol(c)
+			end
+		end
+	end)
+end
+
+-- doors that open with an item (a key)
+local keyd = {}
+for _, d in ipairs(data.keydoors or {}) do keyd[d.name] = d end
+if next(keyd) then
+	hook.Add("PlayerUse", "GMCC_KeyDoors", function(p, e)
+		local d = IsValid(e) and keyd[e:GetName()]
+		if not d or e.GMCC_Opened then return end
+		if (p.GMCC_UseCD or 0) > CurTime() then return false end
+		p.GMCC_UseCD = CurTime() + 0.6
+		local inv = p.GMCC_Inv or {}
+		if (inv[d.needs] or 0) > 0 then
+			if d.useup then inv[d.needs] = inv[d.needs] - 1 if inv[d.needs] <= 0 then inv[d.needs] = nil end sendInv(p) end
+			e.GMCC_Opened = true
+			e:Fire("Unlock", "", 0) e:Fire("Open", "", 0.05, p)
+			p:PrintMessage(HUD_PRINTCENTER, "Used " .. d.needs)
+		else
+			e:EmitSound("doors/default_locked.wav", 70, 100)
+			p:PrintMessage(HUD_PRINTCENTER, "You need: " .. d.needs)
+		end
+		return false
+	end)
+end
+
+-- give / take weapons
+for _, w in ipairs(data.weapons or {}) do
+	local function apply(p)
+		local list = w.list or {}
+		if w.mode == "take" then
+			if #list == 0 then p:StripWeapons() else for _, x in ipairs(list) do p:StripWeapon(x) end end
+		else
+			for _, x in ipairs(list) do p:Give(x) end
+			if list[1] then p:SelectWeapon(list[1]) end
+		end
+	end
+	relays[w.name] = function(i, act) if FIRE[i] then for _, p in ipairs(who(w.who, act)) do apply(p) end end end
+	if w.auto then
+		hook.Add("PlayerSpawn", "GMCC_Weapons" .. w.id, function(p) timer.Simple(0.3, function() if alive(p) then apply(p) end end) end)
+		for _, p in ipairs(player.GetAll()) do if p:Alive() then apply(p) end end
+	end
+end
+
+-- patrol points: NPCs near one walk the route
+local pts = data.patrols or {}
+if #pts > 0 then
+	local byN = {}
+	for _, p in ipairs(pts) do p.pos = vec(p.p) if (p.pname or "") ~= "" then byN[p.pname] = p end end
+	timer.Create("GMCC_Patrol", 0.5, 0, function()
+		for _, p in ipairs(pts) do
+			local r = tonumber(p.grab) or 0
+			if r > 0 then for _, n in ipairs(ents.FindInSphere(p.pos, r)) do if n:IsNPC() and not n.GMCC_Patrol then n.GMCC_Patrol = { pt = p } end end end
+		end
+		for _, n in ipairs(ents.GetAll()) do
+			local pr = n.GMCC_Patrol
+			if pr and n:IsNPC() and not IsValid(n:GetEnemy()) then
+				local pt = pr.pt
+				if n:GetPos():DistToSqr(pt.pos) < 72 * 72 then
+					if not pr.arrived then pr.arrived = true pr.leave = CurTime() + (tonumber(pt.wait) or 0) end
+					if CurTime() >= pr.leave then
+						local nx = byN[pt.next or ""]
+						if nx and nx ~= pt then pr.pt = nx pr.arrived = false end
+					end
+				elseif not n:IsCurrentSchedule(SCHED_FORCED_GO) and not n:IsCurrentSchedule(SCHED_FORCED_GO_RUN) then
+					n:SetLastPosition(pt.pos)
+					n:SetSchedule(pt.run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO)
+				end
+			end
+		end
+	end)
+end
+
+-- win / end screen: everyone sees it, then the map starts over
+if #(data.wins or {}) > 0 then
+	util.AddNetworkString("GMCC_Win")
+	for _, w in ipairs(data.wins) do
+		relays[w.name] = function(i)
+			if not FIRE[i] or GMCC_Won then return end
+			GMCC_Won = true
+			local c = w.color or { 255, 210, 60 }
+			net.Start("GMCC_Win") net.WriteString(w.msg or "") net.WriteString(w.sub or "") net.WriteColor(Color(c[1], c[2], c[3])) net.WriteFloat(tonumber(w.after) or 6) net.Broadcast()
+			timer.Simple(tonumber(w.after) or 6, function()
+				GMCC_Won = nil
+				local at = CurTime()
+				game.CleanUpMap()
+				for _, p in ipairs(player.GetAll()) do p.GMCC_Inv = {} sendInv(p) p:SetViewEntity(p) p:Freeze(false) p:Spawn() end
+				-- the map's logic_auto runs this script again after a clean-up; if it didn't, run it here
+				timer.Simple(2, function()
+					if (GMCC_LastRun or 0) < at then
+						local s = rd("gmcc/" .. MAP .. "_run.txt")
+						if s then RunString(s, "GMCC") end
+					end
+				end)
+			end)
+		end
+	end
+end
+
+-- cutscene cameras
+for _, c in ipairs(data.cuts or {}) do
+	relays[c.name] = function(i, act)
+		if not FIRE[i] then return end
+		local cam = ents.Create("prop_dynamic")
+		if not IsValid(cam) then return end
+		cam:SetModel("models/editor/camera.mdl")
+		cam:SetPos(vec(c.p))
+		cam:SetAngles(c.look and (vec(c.look) - vec(c.p)):Angle() or ang(c.a))
+		cam:Spawn()
+		cam:SetNoDraw(true)
+		cam:SetNotSolid(true)
+		local ps = who(c.who, act)
+		for _, p in ipairs(ps) do p:SetViewEntity(cam) if c.freeze then p:Freeze(true) end end
+		timer.Simple(tonumber(c.hold) or 4, function()
+			for _, p in ipairs(ps) do if IsValid(p) then p:SetViewEntity(p) if c.freeze then p:Freeze(false) end end end
+			if IsValid(cam) then cam:Remove() end
+			fireOut(c.name, act)
+		end)
+	end
+end
+
+-- jumpscares / overlays
+if #(data.overlays or {}) > 0 then
+	util.AddNetworkString("GMCC_Overlay")
+	for _, o in ipairs(data.overlays) do
+		relays[o.name] = function(i, act)
+			if not FIRE[i] then return end
+			local ps = who(o.who, act)
+			if #ps == 0 then return end
+			net.Start("GMCC_Overlay") net.WriteUInt(tonumber(o.id) or 0, 16) net.Send(ps)
+			if o.shake then for _, p in ipairs(ps) do util.ScreenShake(p:GetPos(), 12, 30, math.min(1.5, tonumber(o.secs) or 1), 64) end end
+		end
+	end
+end
+
+-- colour correction (switched with links; the player's game draws it)
+for _, c in ipairs(data.colorfx or {}) do
+	SetGlobalBool("GMCC_CFX" .. c.id, c.on == true)
+	relays[c.name] = function(i)
+		local on = GetGlobalBool("GMCC_CFX" .. c.id, false)
+		if i == "enable" then on = true elseif i == "disable" then on = false elseif i == "toggle" or i == "trigger" then on = not on else return end
+		SetGlobalBool("GMCC_CFX" .. c.id, on)
+	end
+end
+
+-- day / night: the sky goes round, and it gets darker at night
+local dnd = (data.daynight or {})[1]
+if dnd then
+	local P = {
+		day = { top = Vector(0.2, 0.5, 1), bottom = Vector(0.8, 0.9, 1), sun = Vector(1, 0.95, 0.8), dusk = Vector(1, 0.6, 0.3), duskI = 0.3 },
+		sunset = { top = Vector(0.15, 0.2, 0.45), bottom = Vector(1, 0.5, 0.25), sun = Vector(1, 0.6, 0.2), dusk = Vector(1, 0.3, 0.1), duskI = 1.5 },
+		night = { top = Vector(0, 0, 0.03), bottom = Vector(0.02, 0.03, 0.08), sun = Vector(0, 0, 0), dusk = Vector(0, 0, 0), duskI = 0, stars = true } }
+	local function lerp(a, b, k)
+		local o = {}
+		for _, f in ipairs({ "top", "bottom", "sun", "dusk" }) do o[f] = LerpVector(k, a[f], b[f]) end
+		o.duskI = Lerp(k, a.duskI, b.duskI)
+		o.stars = (k < 0.5 and a or b).stars
+		return o
+	end
+	local function at(h)
+		if h < 5 then return P.night, 0.85 end
+		if h < 6 then return lerp(P.night, P.sunset, h - 5), Lerp(h - 5, 0.85, 0.35) end
+		if h < 7 then return lerp(P.sunset, P.day, h - 6), Lerp(h - 6, 0.35, 0) end
+		if h < 17 then return P.day, 0 end
+		if h < 19 then return lerp(P.day, P.sunset, (h - 17) / 2), Lerp((h - 17) / 2, 0, 0.3) end
+		if h < 21 then return lerp(P.sunset, P.night, (h - 19) / 2), Lerp((h - 19) / 2, 0.3, 0.85) end
+		return P.night, 0.85
+	end
+	local dn = { h = (tonumber(dnd.start) or 10) % 24, mins = tonumber(dnd.minutes) or 6, on = dnd.on == true }
+	relays[dnd.name] = function(i)
+		if i == "enable" then dn.on = true elseif i == "disable" then dn.on = false elseif i == "toggle" or i == "trigger" then dn.on = not dn.on end
+	end
+	local function apply()
+		local sky, dark = at(dn.h)
+		local k = (dn.h - 6) / 12 * math.pi
+		local s = ents.FindByClass("env_skypaint")[1]
+		if IsValid(s) then
+			pcall(function()
+				s:SetTopColor(sky.top) s:SetBottomColor(sky.bottom) s:SetSunColor(sky.sun) s:SetDuskColor(sky.dusk)
+				s:SetDuskIntensity(sky.duskI) s:SetDrawStars(sky.stars == true) s:SetSunNormal(Vector(math.cos(k), 0.25, math.sin(k)):GetNormalized())
+			end)
+		end
+		SetGlobalFloat("GMCC_DayDark", dark)
+	end
+	apply()
+	timer.Create("GMCC_DayNight", 0.5, 0, function()
+		if dn.on then dn.h = (dn.h + 0.5 * 24 / math.max(30, dn.mins * 60)) % 24 end
+		apply()
+	end)
+end
+
+-- the navmesh from Toolbox > Navmesh (nextbots + NPCs walk on it). A real .nav file next to the map wins.
+local nav = (data.nav or {})[1]
+if nav and navmesh and navmesh.CreateNavArea then
+	timer.Simple(1, function()
+		if navmesh.GetNavAreaCount and navmesh.GetNavAreaCount() > 0 then return end
+		local cell = tonumber(nav.cell) or 64
+		local columns, list = {}, {}
+		for _, t in ipairs(nav.list or {}) do
+			local c = { x = t[1], y = t[2], z = t[3] }
+			local ok, a = pcall(navmesh.CreateNavArea, Vector(c.x * cell, c.y * cell, c.z), Vector((c.x + 1) * cell, (c.y + 1) * cell, c.z))
+			if ok and a then
+				c.area = a
+				list[#list + 1] = c
+				local k = c.x .. " " .. c.y
+				columns[k] = columns[k] or {}
+				table.insert(columns[k], c)
+			end
+		end
+		for _, c in ipairs(list) do
+			for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+				for _, n in ipairs(columns[(c.x + d[1]) .. " " .. (c.y + d[2])] or {}) do
+					local dz = n.z - c.z
+					if math.abs(dz) <= 20 then pcall(c.area.ConnectTo, c.area, n.area)
+					elseif dz < -20 and dz > -220 then pcall(c.area.ConnectTo, c.area, n.area) end
+				end
+			end
+		end
+		print("[GMCC] Navmesh rebuilt: " .. #list .. " areas")
+	end)
+end
+
 -- signs, mirrors, screens and music are handled by each player's game: tell it to run its script
 if data.client then
 	local code = "local s=file.Read('gmcc/" .. MAP .. "_cl.txt','BSP') or file.Read('gmcc/" .. MAP .. "_cl.txt','GAME') if s then RunString(s,'GMCC') end"
@@ -494,6 +783,146 @@ if #(data.hints or {}) > 0 then
 		for i, l in ipairs(lines) do
 			draw.SimpleText(l, font, ScrW() / 2, y + 10 + (i - 1) * lh, Color(255, 255, 255, 255 * hintA), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
 		end
+	end)
+end
+-- ---------- 2.3: collectibles (spin + glow) + what you're carrying ----------
+if #(data.collects or {}) > 0 or #(data.keydoors or {}) > 0 then
+	local glowMat = Material("sprites/light_glow02_add")
+	local items = {}
+	timer.Create("GMCC_CollectScan", 0.5, 0, function()
+		items = {}
+		for _, e in ipairs(ents.FindByClass("prop_dynamic")) do if e:GetNWVector("GMCC_Glow", vector_origin) ~= vector_origin then items[#items + 1] = e end end
+	end)
+	hook.Add("Think", "GMCC_CollectSpin", function()
+		for _, e in ipairs(items) do
+			if IsValid(e) and e:GetNWBool("GMCC_Spin", false) then
+				e:SetRenderAngles(Angle(0, (CurTime() * 120) % 360, 0))
+				e:SetRenderOrigin(e:GetPos() + Vector(0, 0, math.sin(CurTime() * 2.5) * 4))
+			end
+		end
+	end)
+	hook.Add("PostDrawTranslucentRenderables", "GMCC_CollectGlow", function(_, sky)
+		if sky or #items == 0 then return end
+		render.SetMaterial(glowMat)
+		for _, e in ipairs(items) do
+			if IsValid(e) then
+				local c = e:GetNWVector("GMCC_Glow")
+				local s = 40 + math.sin(CurTime() * 4) * 6
+				render.DrawSprite(e:WorldSpaceCenter(), s, s, Color(c.x, c.y, c.z, 160))
+			end
+		end
+	end)
+	hook.Add("HUDPaint", "GMCC_Inventory", function()
+		local raw = LocalPlayer():GetNWString("GMCC_Inv", "")
+		if raw == "" or raw == "[]" then return end
+		local inv = util.JSONToTable(raw)
+		if not inv or not next(inv) then return end
+		local names = table.GetKeys(inv)
+		table.sort(names)
+		surface.SetFont("DermaLarge")
+		local y = 20
+		for _, n in ipairs(names) do
+			local txt = n .. "  x" .. inv[n]
+			local w, h = surface.GetTextSize(txt)
+			draw.RoundedBox(6, ScrW() - w - 36, y, w + 20, h + 8, Color(20, 20, 30, 190))
+			draw.SimpleText(txt, "DermaLarge", ScrW() - 26, y + 4, Color(255, 225, 90), TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+			y = y + h + 14
+		end
+	end)
+end
+
+-- ---------- win screen ----------
+if #(data.wins or {}) > 0 then
+	surface.CreateFont("GMCC_WinBig", { font = "Roboto", size = 96, weight = 900, antialias = true })
+	surface.CreateFont("GMCC_WinSmall", { font = "Roboto", size = 34, weight = 600, antialias = true })
+	local winS
+	net.Receive("GMCC_Win", function()
+		winS = { msg = net.ReadString(), sub = net.ReadString(), col = net.ReadColor(), after = net.ReadFloat(), t = RealTime() }
+		surface.PlaySound("ui/achievement_earned.wav")
+	end)
+	hook.Add("HUDPaint", "GMCC_WinScreen", function()
+		if not winS then return end
+		local k = RealTime() - winS.t
+		if k > winS.after + 1 then winS = nil return end
+		local a = math.Clamp(k * 2, 0, 1) * math.Clamp(winS.after + 1 - k, 0, 1)
+		surface.SetDrawColor(0, 0, 0, 200 * a)
+		surface.DrawRect(0, 0, ScrW(), ScrH())
+		local c = winS.col
+		draw.SimpleText(winS.msg, "GMCC_WinBig", ScrW() / 2, ScrH() * 0.42, Color(c.r, c.g, c.b, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		draw.SimpleText(winS.sub, "GMCC_WinSmall", ScrW() / 2, ScrH() * 0.42 + 80, Color(255, 255, 255, 230 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		local left = math.max(0, math.ceil(winS.after - k))
+		if left > 0 then draw.SimpleText("Starting over in " .. left, "DermaLarge", ScrW() / 2, ScrH() * 0.75, Color(255, 255, 255, 180 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER) end
+	end)
+end
+
+-- ---------- jumpscares / overlays ----------
+if #(data.overlays or {}) > 0 then
+	surface.CreateFont("GMCC_Scare", { font = "Impact", size = 220, weight = 900, antialias = true })
+	local byId, scare = {}, nil
+	for _, o in ipairs(data.overlays) do byId[tonumber(o.id) or 0] = o end
+	local mats = {}
+	local function matFor(o)
+		if not o.mat or o.mat == "" then return nil end
+		if mats[o.mat] == nil then
+			-- the packed picture, drawn flat on the screen
+			local m = CreateMaterial("gmcc_scare_" .. (tonumber(o.id) or 0), "UnlitGeneric", { ["$basetexture"] = o.mat, ["$vertexcolor"] = 1, ["$vertexalpha"] = 1 })
+			mats[o.mat] = (m and not m:IsError()) and m or false
+		end
+		return mats[o.mat] or nil
+	end
+	net.Receive("GMCC_Overlay", function()
+		local o = byId[net.ReadUInt(16)]
+		if not o then return end
+		local c = o.color or { 255, 30, 30 }
+		scare = { mat = matFor(o), text = o.text or "", col = Color(c[1], c[2], c[3]), secs = tonumber(o.secs) or 1.2, t = RealTime() }
+		if o.sound and o.sound ~= "" then surface.PlaySound(o.sound) end
+	end)
+	hook.Add("HUDPaint", "GMCC_Overlay", function()
+		if not scare then return end
+		local k = RealTime() - scare.t
+		if k > scare.secs then scare = nil return end
+		local a = math.Clamp((scare.secs - k) * 4, 0, 1)
+		local z = 1 + math.min(k, 0.15) * 1.2
+		if scare.mat then
+			surface.SetDrawColor(255, 255, 255, 255 * a)
+			surface.SetMaterial(scare.mat)
+			local w, h = ScrW() * z, ScrH() * z
+			surface.DrawTexturedRect(ScrW() / 2 - w / 2 + math.Rand(-6, 6), ScrH() / 2 - h / 2 + math.Rand(-6, 6), w, h)
+		else
+			surface.SetDrawColor(0, 0, 0, 160 * a)
+			surface.DrawRect(0, 0, ScrW(), ScrH())
+		end
+		if scare.text ~= "" then
+			local c = scare.col
+			draw.SimpleTextOutlined(scare.text, "GMCC_Scare", ScrW() / 2 + math.Rand(-4, 4), ScrH() / 2 + math.Rand(-4, 4), Color(c.r, c.g, c.b, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 4, Color(0, 0, 0, 255 * a))
+		end
+	end)
+end
+
+-- ---------- colour correction + night darkness ----------
+if #(data.colorfx or {}) > 0 or #(data.daynight or {}) > 0 then
+	hook.Add("RenderScreenspaceEffects", "GMCC_ColorFX", function()
+		local dark = math.Clamp(GetGlobalFloat("GMCC_DayDark", 0), 0, 1)
+		local br, ct, co, mr, mg, mb = 0, 1, 1, 0, 0, 0
+		local any = dark > 0.01
+		for _, c in ipairs(data.colorfx or {}) do
+			if GetGlobalBool("GMCC_CFX" .. c.id, false) then
+				any = true
+				br = br + (tonumber(c.bright) or 0)
+				ct = ct * (tonumber(c.contrast) or 1)
+				co = co * (tonumber(c.colour) or 1)
+				local t = c.tint or { 255, 255, 255 }
+				mr, mg, mb = mr + (t[1] / 255 - 1), mg + (t[2] / 255 - 1), mb + (t[3] / 255 - 1)
+				break
+			end
+		end
+		if not any then return end
+		-- night: the baked light can't change, so the screen gets darker instead
+		br = br - 0.12 * dark
+		ct = ct * (1 - 0.45 * dark)
+		co = co * (1 - 0.3 * dark)
+		DrawColorModify({ ["$pp_colour_addr"] = 0, ["$pp_colour_addg"] = 0, ["$pp_colour_addb"] = 0, ["$pp_colour_brightness"] = br, ["$pp_colour_contrast"] = ct,
+			["$pp_colour_colour"] = co, ["$pp_colour_mulr"] = mr * 2, ["$pp_colour_mulg"] = mg * 2, ["$pp_colour_mulb"] = mb * 2 })
 	end)
 end
 '''

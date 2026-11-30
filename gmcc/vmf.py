@@ -47,6 +47,14 @@ def angle_vectors(ang):
     return fwd, right, up
 
 
+def vec_angles(v):
+    """A direction -> pitch yaw roll (Source's way: pitch is + looking down)."""
+    l = length(v) or 1
+    pitch = math.degrees(-math.asin(max(-1, min(1, v[2] / l))))
+    yaw = math.degrees(math.atan2(v[1], v[0]))
+    return (pitch, yaw, 0)
+
+
 def rotate(v, ang):
     f, r, u = angle_vectors(ang)
     left = mul(r, -1)
@@ -111,10 +119,17 @@ class Builder:
         self.lua = None
         self.nograb = set()      # "Can be grabbed" off: blocked for the physics gun + gravity gun
         self.extra = {"signs": [], "mirrors": [], "screens": [], "cameras": [], "checkpoints": [], "items": [], "music": [],
-                      "hints": [], "jumppads": [], "ragdolls": [], "npcs": []}
+                      "hints": [], "jumppads": [], "ragdolls": [], "npcs": [],
+                      # 2.3 nodes that GMCC's Lua runs in the map (collectibles, cutscenes, the win screen...)
+                      "collects": [], "weapons": [], "patrols": [], "wins": [], "cuts": [], "overlays": [], "colorfx": [],
+                      "daynight": [], "keydoors": []}
+        self.sun = None           # a Sun node: (direction to the sun, colour, brightness)
+        self.nav_cells = []       # Toolbox > Navmesh squares: [(x, y, z) middle of each]
         self.fog = False
         self.weather = None
         self.biggest_floor = None
+        self.tp_made = set()
+        self.cube_spots = []
 
     # -- basics
     def nid(self):
@@ -308,8 +323,19 @@ class Builder:
         if c == "prop_door_rotating":
             m = {"toggle": "Toggle", "open": "Open", "on": "Open", "close": "Close", "off": "Close", "lock": "Lock", "unlock": "Unlock"}
             return [(m[action], "")] if action in m else []
+        if tgt.get("slide") or tgt.get("swing"):
+            # moving parts (slide / swing): func_door / func_door_rotating
+            if action in ("slide", "toggle"):
+                return [("Toggle", "")]
+            if action in ("open", "on"):
+                return [("Open", "")]
+            if action in ("close", "off"):
+                if tgt.get("sloop") and action == "off":
+                    self.warn("Stopping a looping part with a link only works in Map Creator")
+                    return [("Close", "")]
+                return [("Close", "")]
         if action == "slide":
-            return [("Toggle", "")] if tgt.get("slide") else []
+            return []
         if key == "light":
             m = {"on": "TurnOn", "off": "TurnOff", "toggle": "Toggle"}
             return [(m[action], "")] if action in m else []
@@ -351,6 +377,22 @@ class Builder:
             for name, param in lst:
                 out.append((("OnCase%02d" % i) if numbered else out_name, "%s,%s,%s,%s,-1" % (self.tname(tgt), name, param, num(delay))))
         return out
+
+    def named_destination(self, name):
+        """Somewhere to teleport to: the object with this Name."""
+        for t in self.objs:
+            if name and t.get("name") == name:
+                if self.node_key(t) == "dest":
+                    return self.tname(t)
+                n = "mc_tp_%d" % self.oid(t)
+                if n not in self.tp_made:
+                    self.tp_made.add(n)
+                    self.entity("info_teleport_destination", {"origin": vstr(add(self.pos(t), (0, 0, 4))), "angles": "0 %s 0" % num(self.ang(t)[1]), "targetname": n})
+                return n
+        return None
+
+    def named_all(self, name):
+        return [t for t in self.objs if name and t.get("name") == name]
 
     def teleport_target(self, src):
         for l in self.links(src):
@@ -414,6 +456,29 @@ class Builder:
             self.entity("func_rotating", {**self.grab_kv(o), "targetname": self.tname(o), "origin": vstr(pos), "maxspeed": abs(spin), "fanfriction": 20,
                                           "spawnflags": 1 + (2 if spin < 0 else 0), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode, "solidbsp": 0, "dmg": 0}, [brush])
             return
+        swing = float(o.get("swing") or 0)
+        loop, auto, wait = bool(o.get("sloop")), bool(o.get("sauto")), max(0.0, float(o.get("swait") or 1))
+        tn = self.tname(o)
+
+        def mover_outs():
+            outs = []
+            if loop:
+                # back and forth forever: it comes back by itself after "wait", then this sends it out again
+                outs.append(("OnFullyClosed", "%s,Open,,%s,-1" % (tn, num(wait))))
+            if auto:
+                self.auto_outs.append(("OnMapSpawn", "%s,Open,,0.3,-1" % tn))
+            return outs
+        if swing:
+            # a door that swings around one edge: func_door_rotating with its origin on the hinge
+            if abs(ang[0]) > 1 or abs(ang[2]) > 1:
+                self.warn("A swinging part that's tilted swings around the world's up axis in the compiled map")
+            hinge = to_world(pos, ang, (0, s[1] if o.get("hinge") == "right" else -s[1], 0))
+            t = max(0.05, float(o.get("slidet") or 1))
+            kv = {**self.grab_kv(o), "targetname": tn, "origin": vstr(hinge), "distance": num(abs(swing)), "speed": num(abs(swing) / t),
+                  "wait": num(wait) if loop else -1, "spawnflags": (0 if loop else 32) + (2 if swing < 0 else 0), "rendercolor": self.rgb(c),
+                  "renderamt": c[3], "rendermode": mode, "noise1": "", "noise2": "", "dmg": 0, "solidbsp": 0}
+            self.entity("func_door_rotating", kv, [brush], mover_outs())
+            return
         slide = parse3(o.get("slide"), None) if o.get("slide") else None
         if slide and length(slide) >= 1:
             # a moving part: a func_door that slides by the offset and back (link action "Slide it" = Toggle)
@@ -427,8 +492,16 @@ class Builder:
             yaw = math.degrees(math.atan2(dn[1], dn[0]))
             t = max(0.05, float(o.get("slidet") or 1))
             self.entity("func_door", {**self.grab_kv(o), "targetname": self.tname(o), "movedir": "%s %s 0" % (num(pitch), num(yaw)), "lip": num(ext - dist),
-                                      "speed": num(dist / t), "wait": -1, "spawnflags": 32, "rendercolor": self.rgb(c), "renderamt": c[3],
-                                      "rendermode": mode, "locked_sound": 0, "unlocked_sound": 0, "noise1": "", "noise2": ""}, [brush])
+                                      "speed": num(dist / t), "wait": num(wait) if loop else -1, "spawnflags": 0 if loop else 32, "rendercolor": self.rgb(c),
+                                      "renderamt": c[3], "rendermode": mode, "locked_sound": 0, "unlocked_sound": 0, "noise1": "", "noise2": ""}, [brush], mover_outs())
+            return
+        brk = float(o.get("brk") or 0)
+        bmat = {"glass": 0, "wood": 1, "metal": 2, "concrete": 4}.get(o.get("brkmat") or "glass", 0)
+        if brk > 0 and not moving and self.oid(o) not in self.phys_ids:
+            # breakable: shoot / hit it enough and it smashes
+            self.entity("func_breakable", {**self.grab_kv(o), "targetname": tn, "health": int(max(1, brk)), "material": bmat, "rendercolor": self.rgb(c),
+                                           "renderamt": c[3], "rendermode": mode, "spawnflags": 0, "propdata": 0, "explodemagnitude": 0,
+                                           "ExplodeRadius": 0, "PerformanceMode": 0, "minhealthdmg": 0, "disableshadows": 0}, [brush])
             return
         if self.oid(o) in self.phys_ids:
             # held by a weld / rope: a physics box that starts asleep; GMCC's Lua freezes or frees it once the constraint is on
@@ -436,7 +509,7 @@ class Builder:
                                          "spawnflags": 4096, "Damagetype": 0, "health": 0, "material": 0}, [brush])
         elif moving:
             self.entity("func_physbox", {**self.grab_kv(o), "targetname": self.tname(o), "rendercolor": self.rgb(c), "renderamt": c[3], "rendermode": mode,
-                                         "spawnflags": 0, "Damagetype": 0, "health": 0, "material": 0}, [brush])
+                                         "spawnflags": 0, "Damagetype": 0, "health": int(brk) if brk > 0 else 0, "material": bmat}, [brush])
         elif plain and solid and self.oid(o) not in self.targets:
             # func_detail: solid like a wall, but doesn't cut the map up for vvis (much faster compiles)
             self.detail.append(brush)
@@ -559,12 +632,31 @@ class Builder:
     def export_zone(self, o, key):
         d = NODES[key]
         zone = d.get("zone")
-        brush = self.box_brush(self.pos(o), self.ang(o), mul(self.size(o), 0.5), "tools/toolstrigger")
+        half = mul(self.size(o), 0.5)
+        # walls only players / NPCs bump into, ladders, dust: just brushes, no trigger
+        if zone in ("pclip", "nclip"):
+            self.detail.append(self.box_brush(self.pos(o), self.ang(o), half, "tools/toolsplayerclip" if zone == "pclip" else "tools/toolsnpcclip"))
+            return
+        if zone == "ladder":
+            self.world.append(self.box_brush(self.pos(o), self.ang(o), half, "tools/toolsinvisibleladder"))
+            return
+        if zone == "dust":
+            col = self.pcolor(o, "color")
+            sz = self.pnum(o, "size")
+            self.entity("func_dustmotes", {"Color": self.rgb(col), "SpawnRate": int(self.pnum(o, "amount")), "SizeMin": num(sz), "SizeMax": num(sz * 2),
+                                           "Alpha": 255, "DistMax": 1024, "LifetimeMin": 3, "LifetimeMax": 5, "FallSpeed": 0, "StartDisabled": 0},
+                        [self.box_brush(self.pos(o), self.ang(o), half, "tools/toolstrigger")])
+            return
+        brush = self.box_brush(self.pos(o), self.ang(o), half, "tools/toolstrigger")
         who = self.prop(o, "who")
         flags = 2 if who == "npcs" else 1 if who == "players" else 3
         if zone in ("heal", "grav", "hint"):
             flags = 1
         tp = self.teleport_target(o)
+        if zone == "teleport":
+            tp = self.named_destination(self.prop(o, "target"))
+            if not tp:
+                self.warn("A Teleport zone's \"Send to\" name doesn't match any object, so it does nothing")
         outs = self.link_outputs(o, "OnStartTouch")
         kv = {"targetname": self.tname(o), "spawnflags": flags, "StartDisabled": 0, "wait": 1}
         cls = "trigger_multiple"
@@ -618,11 +710,15 @@ class Builder:
         if key == "spawn":
             self.entity("info_player_start", {"origin": vstr(add(pos, (0, 0, 1))), "angles": "0 %s 0" % num(ang[1])})
             self.spawns += 1
+            self.cube_spots.append(add(pos, (0, 0, 64)))
         elif key in ("door", "door_metal"):
             mdl = o.get("mdl") or ("models/props_c17/door01_left.mdl" if key == "door" else "models/props_doors/door03_slotted_left.mdl")
             self.entity("prop_door_rotating", {"targetname": self.tname(o), "model": mdl, "origin": vstr(pos), "angles": vstr(ang), "skin": int(o.get("skin") or 0),
                                                "hardware": 1, "distance": 90, "speed": self.pnum(o, "speed"), "returndelay": 4 if self.pbool(o, "autoclose") else -1,
                                                "spawnflags": 8192 + (2048 if self.pbool(o, "locked") else 0), "opendir": 0, "spawnpos": 0})
+            if g("needs"):
+                # opens with a collectible (a key): GMCC's Lua checks what you're carrying
+                self.extra["keydoors"].append({"name": self.tname(o), "needs": g("needs"), "useup": self.pbool(o, "useup")})
         elif key == "button":
             mdl = o.get("mdl") or "models/maxofs2d/button_02.mdl"
             self.entity("prop_dynamic", {"model": mdl, "origin": vstr(pos), "angles": vstr(ang), "solid": 6})
@@ -683,6 +779,14 @@ class Builder:
         elif key == "camera":
             self.extra["cameras"].append({"p": o.get("p"), "a": o.get("a"), "fov": self.pnum(o, "fov") or 75, "name": o.get("name") or ""})
             self.entity("prop_dynamic", {"model": o.get("mdl") or "models/dav0r/camera.mdl", "origin": vstr(pos), "angles": vstr(ang), "solid": 0})
+        elif key in self.LUA_NODES:
+            self.export_lua_node(o, key)
+        elif key == "sun":
+            fwd = angle_vectors(ang)[0]
+            self.sun = (fwd, self.pcolor(o, "color"), self.pnum(o, "bright"))
+            kv = self.point_kv(o, key)
+            kv.update(targetname=self.tname(o), origin=vstr(pos), angles=vstr(vec_angles(mul(fwd, -1))))
+            self.entity("env_sun", kv)
         elif d.get("ent"):
             if key == "fog":
                 if self.fog:
@@ -698,10 +802,87 @@ class Builder:
             outs = []
             for oname in d.get("outputs") or []:
                 outs += self.link_outputs(o, oname, self.pnum(o, "delay") if d.get("outDelay") else 0)
+            if key == "counter" and o.get("name"):
+                # Compare nodes watching this counter get its number every time it changes
+                for c in self.objs:
+                    if self.node_key(c) == "compare" and self.prop(c, "counter") == o.get("name"):
+                        outs.append(("OutValue", "%s,%s,,0,-1" % (self.tname(c), "SetValueCompare" if self.pbool(c, "auto") else "SetValue")))
+            if key == "compare":
+                cmp_out = {"eq": "OnEqualTo", "gt": "OnGreaterThan", "lt": "OnLessThan"}.get(g("op"), "OnEqualTo")
+                outs += self.link_outputs(o, cmp_out)
+                if not any(self.node_key(c) == "counter" and c.get("name") == g("counter") for c in self.objs):
+                    self.warn("A Compare node's counter Name doesn't match any Counter")
             self.entity(d["ent"], kv, None, outs)
             if d.get("autoFire") and self.pbool(o, "auto"):
                 for name, param in self.inputs_for(o, "fire"):
                     self.auto_outs.append(("OnMapSpawn", "%s,%s,%s,0.5,-1" % (self.tname(o), name, param)))
+
+    # ---------------------------------------------------------- 2.3 nodes run by GMCC's Lua inside the map
+    LUA_NODES = ("collect", "weapons", "patrol", "win", "cutscene", "overlay", "colorfx", "daynight", "respawn")
+
+    def export_lua_node(self, o, key):
+        """A named logic_relay catches the links (GMCC's Lua sees the input and does the work, like the music node).
+        Its own links go on a second relay ("<name>_out") that the Lua fires when it's done."""
+        g, n, b = (lambda k: self.prop(o, k)), (lambda k: self.pnum(o, k)), (lambda k: self.pbool(o, k))
+        pos = self.pos(o)
+        tn = self.tname(o)
+        if key == "respawn":
+            # Hammer's point_template: ForceSpawn makes fresh copies of the named objects
+            names = [self.tname(t) for t in self.named_all(g("name"))]
+            if not names:
+                self.warn("A Respawn copies node's Name doesn't match any object")
+                return
+            if len(names) > 16:
+                self.warn("A Respawn copies node can only copy 16 objects in the compiled map")
+            kv = {"targetname": tn, "origin": vstr(pos), "spawnflags": 3}
+            for i, t in enumerate(names[:16]):
+                kv["Template%02d" % (i + 1)] = t
+            self.entity("point_template", kv)
+            return
+        if key not in ("collect", "patrol"):
+            self.entity("logic_relay", {"targetname": tn, "origin": vstr(pos)})
+        if key in ("collect", "cutscene") and self.links(o):
+            self.entity("logic_relay", {"targetname": tn + "_out", "origin": vstr(pos)}, None, self.link_outputs(o, "OnTrigger"))
+        base = {"id": self.oid(o), "name": tn, "p": o.get("p"), "a": o.get("a")}
+        if key == "collect":
+            mdl = g("custom") or g("mdl")
+            base.update(item=g("item") or "Item", mdl=mdl, color=self.pcolor(o, "color"), spin=b("spin"), goal=n("goal"), respawn=n("respawn"), sound=g("sound"))
+            self.extra["collects"].append(base)
+        elif key == "weapons":
+            base.update(mode=g("mode"), list=re.findall(r"[\w]+", g("weapons")), who=g("who"), auto=b("auto"))
+            self.extra["weapons"].append(base)
+        elif key == "patrol":
+            base.update(pname=o.get("name") or "", next=g("next"), wait=n("wait"), grab=n("grab"), run=b("run"))
+            self.extra["patrols"].append(base)
+        elif key == "win":
+            base.update(msg=g("msg"), sub=g("sub"), color=self.pcolor(o, "color"), after=n("after"))
+            self.extra["wins"].append(base)
+        elif key == "cutscene":
+            look = self.named_all(g("look"))
+            base.update(hold=n("hold"), look=look[0].get("p") if look else None, freeze=b("freeze"), who=g("who"))
+            self.extra["cuts"].append(base)
+        elif key == "overlay":
+            pic, mat = g("pic"), ""
+            if pic and "/" not in pic:
+                info = self.image_info("mapcreator/images/" + pic)
+                if info:
+                    self.images_used["mapcreator/images/" + pic] = info
+                    mat = info["mat"]
+                else:
+                    self.warn('A Jumpscare picture ("%s") isn\'t in your Assets pictures, so it was left out' % pic)
+            elif pic:
+                mat = pic
+            base.update(mat=mat, text=g("text"), color=self.pcolor(o, "color"), sound=g("sound"), secs=n("secs"), shake=b("shake"), who=g("who"))
+            self.extra["overlays"].append(base)
+        elif key == "colorfx":
+            base.update(bright=n("bright"), contrast=n("contrast"), colour=n("colour"), tint=self.pcolor(o, "tint"), on=b("on"))
+            self.extra["colorfx"].append(base)
+        elif key == "daynight":
+            if self.extra["daynight"]:
+                return
+            base.update(minutes=n("minutes"), start=n("start"), on=b("on"))
+            self.extra["daynight"].append(base)
+            self.warn("Day / night in the compiled map changes the sky and darkens things at night, but the baked sunlight and shadows stay put")
 
     # ---------------------------------------------------------- dupes + constraints (rebuilt by Lua in the map)
     def plan_constraints(self):
@@ -760,7 +941,10 @@ class Builder:
         self.lua = {"dupes": self.lua_dupes, "constraints": self.lua_cons, "freeze": freeze, "unfreeze": unfreeze}
         self.lua.update(self.extra)
         self.lua["nograb"] = sorted(self.nograb)
-        self.lua["client"] = bool(self.extra["signs"] or self.extra["mirrors"] or self.extra["screens"] or self.extra["music"] or self.extra["hints"])
+        x = self.extra
+        self.lua["client"] = bool(x["signs"] or x["mirrors"] or x["screens"] or x["music"] or x["hints"] or x["collects"] or x["wins"] or x["overlays"]
+                                  or x["colorfx"] or x["daynight"] or x["keydoors"])
+        self.lua["dark"] = float((self.save.get("sky") or {}).get("dark") or 0)
         if self.extra["screens"] and not self.extra["cameras"]:
             self.warn("A Screen has no Security camera to show")
         mapname = self.opts.get("map") or "map"
@@ -834,6 +1018,33 @@ class Builder:
             return {"spawnflags": 1}
         if key in ("charger_health", "charger_suit"):
             return {}
+        named = lambda k: self.resolve_name(g(k)) or g(k)
+        if key == "npc_action":
+            return {"m_iszEntity": named("npc"), "m_flRadius": 4096, "m_fMoveTo": g("move") or "1", "m_iszPlay": g("anim"), "m_bLoopActionSequence": 0,
+                    "spawnflags": 4 + (32 if b("nostop") else 0)}
+        if key == "npc_rel":
+            return {"subject": named("subject"), "target": named("target") if g("target") != "player" else "player", "disposition": g("feel") or "1",
+                    "rank": 99, "radius": 0, "StartActive": b01("auto"), "Reciprocal": b01("both")}
+        if key == "gate":
+            return {"InitialValue": b01("open")}
+        if key == "compare":
+            return {"InitialValue": 0, "CompareValue": n("value")}
+        if key == "beam":
+            tgt = self.resolve_name(g("target"))
+            if not tgt:
+                self.warn("An Electric beam's \"To\" name doesn't match any object")
+            return {"LightningStart": self.tname(o), "LightningEnd": tgt, "rendercolor": col("color"), "renderamt": 255, "BoltWidth": n("width"),
+                    "NoiseAmplitude": n("noise"), "texture": "sprites/laserbeam.spr", "TextureScroll": 35, "framerate": 0, "life": 0, "StrikeTime": 0,
+                    "damage": n("dps"), "Radius": 256, "spawnflags": b01("on") + 2}
+        if key == "wind":
+            mx = n("max")
+            return {"minwind": n("min"), "maxwind": mx, "mingust": mx if b("gusts") else 0, "maxgust": mx * 1.6 if b("gusts") else 0,
+                    "mingustdelay": 10, "maxgustdelay": 20, "gustduration": 5, "gustdirchange": 20}
+        if key == "splash":
+            return {"scale": n("scale"), "spawnflags": 0}
+        if key == "sun":
+            return {"use_angles": 1, "rendercolor": col("color"), "overlaycolor": col("color"), "size": n("size"), "overlaysize": n("size") * 2,
+                    "material": "sprites/light_glow02_add_noz", "overlaymaterial": "sprites/light_glow02_add_noz", "HDRColorScale": 1}
         if key == "ammo_crate":
             return {"AmmoType": g("ammo") or "1"}
         if key == "canister":
@@ -879,6 +1090,43 @@ class Builder:
         else:
             self.export_generic(o)
 
+    def read_nav(self):
+        """Toolbox > Navmesh: GMCC's Lua rebuilds it when the map loads (so nextbots + NPCs can walk),
+        and Half-Life 2 NPCs get AI nodes (info_node) on it. Cubemaps go on it too."""
+        nav = self.save.get("nav") or {}
+        try:
+            cell = float(nav.get("cell") or 64)
+            raw = [(int(t[0]), int(t[1]), float(t[2])) for t in nav.get("list") or [] if isinstance(t, (list, tuple)) and len(t) >= 3]
+        except (TypeError, ValueError):
+            raw = []
+        if not raw:
+            for p in self.cube_spots[:8]:
+                self.entity("env_cubemap", {"origin": vstr(p), "cubemapsize": 0})
+            return
+        self.extra["nav"] = [{"cell": cell, "list": [[x, y, round(z)] for x, y, z in raw]}]
+        mids = [((x + 0.5) * cell, (y + 0.5) * cell, z) for x, y, z in raw]
+        # AI nodes: about one every 160 units
+        seen, nodes = set(), 0
+        for p in mids:
+            k = (math.floor(p[0] / 160), math.floor(p[1] / 160), math.floor(p[2] / 64))
+            if k in seen:
+                continue
+            seen.add(k)
+            nodes += 1
+            if nodes > 1000:
+                self.warn("Lots of navmesh: only the first 1000 AI nodes were placed")
+                break
+            self.entity("info_node", {"origin": vstr(add(p, (0, 0, 8))), "nodeid": nodes})
+        # cubemaps (shiny surfaces reflect the room they're in): one every ~768 units, at eye height
+        seen, cubes = set(), list(self.cube_spots[:8])
+        for p in mids:
+            k = (math.floor(p[0] / 768), math.floor(p[1] / 768), math.floor(p[2] / 256))
+            if k not in seen:
+                seen.add(k)
+                cubes.append(add(p, (0, 0, 64)))
+        for p in cubes[:32]:
+            self.entity("env_cubemap", {"origin": vstr(p), "cubemapsize": 0})
+
     def skyname(self):
         """The skybox texture picked in Map Creator (Toolbox > Sky), or the painted sky."""
         tex = str((self.save.get("sky") or {}).get("skytex") or "")
@@ -895,14 +1143,17 @@ class Builder:
         return ((self.mins[0] - 512 - 16, self.mins[1] - 512 - 16, self.mins[2] - 256 - 16),
                 (self.maxs[0] + 512 + 16, self.maxs[1] + 512 + 16, self.maxs[2] + 1024 + 16))
 
+    NAME_PROPS = {"laser": ("target",), "beam": ("target",), "npc_action": ("npc",), "npc_rel": ("subject", "target"), "respawn": ("name",)}
+
     def build(self):
         # first pass: which things are link / laser targets (they must stay entities)
         for o in self.objs:
             for l in self.links(o):
                 if self.find(l.get("id")):
                     self.targets.add(int(l.get("id")))
-            if self.node_key(o) == "laser":
-                want = self.prop(o, "target")
+            # things other nodes point at by Name must stay real entities (not func_detail)
+            for k in self.NAME_PROPS.get(self.node_key(o) or "", ()):
+                want = self.prop(o, k)
                 for t in self.objs:
                     if want and t.get("name") == want:
                         self.targets.add(self.oid(t))
@@ -939,6 +1190,7 @@ class Builder:
                 self.mins, self.maxs, self.biggest_floor, self.spawns = keep
                 self.sky_room = (mn, mx)
                 self.entity("sky_camera", {"origin": vstr(sky_o), "angles": "0 0 0", "scale": SKY_SCALE, "fogenable": 0, "use_angles": 0})
+        self.read_nav()
         self.finish_lua()
         if count == 0 or self.mins[0] == math.inf:
             raise ExportError("This save is empty, so there's nothing to compile.")
@@ -987,14 +1239,29 @@ class Builder:
             self.entity("func_precipitation", {"preciptype": 1 if kind == "snow" else 0, "renderamt": max(5, min(100, int(amount))), "rendercolor": "100 100 100"},
                         [a((mins[0] + 1, mins[1] + 1, mins[2] + 50), (maxs[0] - 1, maxs[1] - 1, maxs[2] - 1), "tools/toolstrigger")])
 
-        # sun + sky colours
-        self.entity("light_environment", {"origin": vstr((0, 0, maxs[2] - 64)), "angles": "-50 35 0", "pitch": -50, "_light": "255 250 235 320",
-                                          "_ambient": "140 160 190 90", "_lightHDR": "-1 -1 -1 1", "_ambientHDR": "-1 -1 -1 1"})
+        # sun + sky colours (a Sun node sets where the sun is; Toolbox > Sky > Darkness dims it all)
         sky = self.save.get("sky") or {}
+        try:
+            dark = max(0.0, min(1.0, float(sky.get("dark") or 0)))
+        except (TypeError, ValueError):
+            dark = 0.0
+        k = 1 - 0.92 * dark
+        sun_rgb, sun_b, pk, yaw, sun_n = (255, 250, 235), 320, -50, 35, "0.4 0.4 0.8"
+        if self.sun:
+            fwd, sc, sb = self.sun
+            pe, yaw, _ = vec_angles(mul(fwd, -1))
+            pk = -pe
+            sun_rgb, sun_b = sc, sb * 107
+            sun_n = vstr(mul(fwd, 1 / (length(fwd) or 1)))
+            if fwd[2] <= 0:
+                self.warn("The Sun node points down, so the sunlight comes from below the ground")
+        self.entity("light_environment", {"origin": vstr((0, 0, maxs[2] - 64)), "angles": "%s %s 0" % (num(pk), num(yaw)), "pitch": num(pk),
+                                          "_light": "%d %d %d %d" % (sun_rgb[0], sun_rgb[1], sun_rgb[2], round(sun_b * k)),
+                                          "_ambient": "140 160 190 %d" % round(90 * k), "_lightHDR": "-1 -1 -1 1", "_ambientHDR": "-1 -1 -1 1"})
         v3 = lambda k, d: vstr(parse3(sky.get(k))) if sky.get(k) is not None else d
         self.entity("env_skypaint", {"origin": vstr((0, 0, maxs[2] - 96)), "topcolor": v3("top", "0.2 0.5 1"), "bottomcolor": v3("bottom", "0.8 1 1"),
                                      "suncolor": v3("sun", "0.2 0.1 0"), "duskcolor": v3("dusk", "1 0.2 0"), "duskintensity": num(sky.get("duskI", 1)),
-                                     "duskscale": 1, "sunsize": num(sky.get("sunSize", 2)), "sunnormal": "0.4 0.4 0.8", "fadebias": 1, "hdrscale": 0.66,
+                                     "duskscale": 1, "sunsize": num(sky.get("sunSize", 2)), "sunnormal": sun_n, "fadebias": 1, "hdrscale": 0.66,
                                      "drawstars": 1 if sky.get("stars") else 0, "starlayers": 2, "starscale": 0.5, "starfade": 1.5, "starspeed": 0.01,
                                      "startexture": "skybox/starfield"})
 

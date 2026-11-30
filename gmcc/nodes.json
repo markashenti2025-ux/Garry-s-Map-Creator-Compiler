@@ -17,6 +17,54 @@
   ],
   "props": {}
  },
+ "beam": {
+  "class": "mc_point",
+  "ent": "env_beam",
+  "inputs": {
+   "fire": [
+    "StrikeOnce",
+    ""
+   ],
+   "off": [
+    "TurnOff",
+    ""
+   ],
+   "on": [
+    "TurnOn",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "props": {
+   "color": {
+    "def": "120 200 255",
+    "type": "color"
+   },
+   "dps": {
+    "def": "0",
+    "type": "number"
+   },
+   "noise": {
+    "def": "6",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "target": {
+    "def": "",
+    "type": "string"
+   },
+   "width": {
+    "def": "3",
+    "type": "number"
+   }
+  }
+ },
  "button": {
   "class": "mc_button",
   "props": {
@@ -96,6 +144,125 @@
    }
   }
  },
+ "collect": {
+  "class": "mc_point",
+  "noLive": true,
+  "props": {
+   "color": {
+    "def": "255 220 60",
+    "type": "color"
+   },
+   "custom": {
+    "def": "",
+    "type": "string"
+   },
+   "goal": {
+    "def": "0",
+    "type": "number"
+   },
+   "item": {
+    "def": "Coin",
+    "type": "string"
+   },
+   "mdl": {
+    "def": "models/props_junk/PopCan01a.mdl",
+    "type": "choice"
+   },
+   "respawn": {
+    "def": "0",
+    "type": "number"
+   },
+   "sound": {
+    "def": "items/ammo_pickup.wav",
+    "type": "string"
+   },
+   "spin": {
+    "def": "true",
+    "type": "bool"
+   }
+  }
+ },
+ "colorfx": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "Toggle",
+    ""
+   ],
+   "off": [
+    "Disable",
+    ""
+   ],
+   "on": [
+    "Enable",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "bright": {
+    "def": "0",
+    "type": "number"
+   },
+   "colour": {
+    "def": "1",
+    "type": "number"
+   },
+   "contrast": {
+    "def": "1",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "tint": {
+    "def": "255 255 255",
+    "type": "color"
+   }
+  }
+ },
+ "compare": {
+  "class": "mc_point",
+  "ent": "logic_compare",
+  "inputs": {
+   "fire": [
+    "Compare",
+    ""
+   ],
+   "on": [
+    "Compare",
+    ""
+   ],
+   "toggle": [
+    "Compare",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "auto": {
+    "def": "true",
+    "type": "bool"
+   },
+   "counter": {
+    "def": "",
+    "type": "string"
+   },
+   "op": {
+    "def": "eq",
+    "type": "choice"
+   },
+   "value": {
+    "def": "5",
+    "type": "number"
+   }
+  }
+ },
  "counter": {
   "class": "mc_point",
   "ent": "math_counter",
@@ -131,6 +298,78 @@
    }
   }
  },
+ "cutscene": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "Trigger",
+    ""
+   ],
+   "on": [
+    "Trigger",
+    ""
+   ],
+   "toggle": [
+    "Trigger",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "freeze": {
+    "def": "true",
+    "type": "bool"
+   },
+   "hold": {
+    "def": "4",
+    "type": "number"
+   },
+   "look": {
+    "def": "",
+    "type": "string"
+   },
+   "who": {
+    "def": "all",
+    "type": "choice"
+   }
+  }
+ },
+ "daynight": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "Toggle",
+    ""
+   ],
+   "off": [
+    "Disable",
+    ""
+   ],
+   "on": [
+    "Enable",
+    ""
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "minutes": {
+    "def": "6",
+    "type": "number"
+   },
+   "on": {
+    "def": "true",
+    "type": "bool"
+   },
+   "start": {
+    "def": "10",
+    "type": "number"
+   }
+  }
+ },
  "dest": {
   "class": "mc_point",
   "ent": "info_teleport_destination",
@@ -147,9 +386,17 @@
     "def": "false",
     "type": "bool"
    },
+   "needs": {
+    "def": "",
+    "type": "string"
+   },
    "speed": {
     "def": "100",
     "type": "number"
+   },
+   "useup": {
+    "def": "false",
+    "type": "bool"
    }
   }
  },
@@ -164,9 +411,17 @@
     "def": "false",
     "type": "bool"
    },
+   "needs": {
+    "def": "",
+    "type": "string"
+   },
    "speed": {
     "def": "100",
     "type": "number"
+   },
+   "useup": {
+    "def": "false",
+    "type": "bool"
    }
   }
  },
@@ -303,6 +558,45 @@
    "start": {
     "def": "200",
     "type": "number"
+   }
+  }
+ },
+ "gate": {
+  "class": "mc_point",
+  "ent": "logic_branch",
+  "inputs": {
+   "close": [
+    "SetValue",
+    "0"
+   ],
+   "fire": [
+    "Test",
+    ""
+   ],
+   "off": [
+    "SetValue",
+    "0"
+   ],
+   "on": [
+    "SetValue",
+    "1"
+   ],
+   "open": [
+    "SetValue",
+    "1"
+   ],
+   "toggle": [
+    "Toggle",
+    ""
+   ]
+  },
+  "outputs": [
+   "OnTrue"
+  ],
+  "props": {
+   "open": {
+    "def": "false",
+    "type": "bool"
    }
   }
  },
@@ -501,6 +795,141 @@
    }
   }
  },
+ "npc_action": {
+  "class": "mc_point",
+  "ent": "scripted_sequence",
+  "inputs": {
+   "fire": [
+    "BeginSequence",
+    ""
+   ],
+   "off": [
+    "CancelSequence",
+    ""
+   ],
+   "on": [
+    "BeginSequence",
+    ""
+   ],
+   "toggle": [
+    "BeginSequence",
+    ""
+   ]
+  },
+  "outputs": [
+   "OnEndSequence"
+  ],
+  "props": {
+   "anim": {
+    "def": "",
+    "type": "string"
+   },
+   "move": {
+    "def": "1",
+    "type": "choice"
+   },
+   "nostop": {
+    "def": "false",
+    "type": "bool"
+   },
+   "npc": {
+    "def": "npc_citizen",
+    "type": "string"
+   }
+  }
+ },
+ "npc_rel": {
+  "class": "mc_point",
+  "ent": "ai_relationship",
+  "inputs": {
+   "fire": [
+    "ApplyRelationship",
+    ""
+   ],
+   "off": [
+    "RevertRelationship",
+    ""
+   ],
+   "on": [
+    "ApplyRelationship",
+    ""
+   ],
+   "toggle": [
+    "ApplyRelationship",
+    ""
+   ]
+  },
+  "props": {
+   "auto": {
+    "def": "true",
+    "type": "bool"
+   },
+   "both": {
+    "def": "false",
+    "type": "bool"
+   },
+   "feel": {
+    "def": "1",
+    "type": "choice"
+   },
+   "subject": {
+    "def": "npc_citizen",
+    "type": "string"
+   },
+   "target": {
+    "def": "player",
+    "type": "string"
+   }
+  }
+ },
+ "overlay": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "Trigger",
+    ""
+   ],
+   "on": [
+    "Trigger",
+    ""
+   ],
+   "toggle": [
+    "Trigger",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "color": {
+    "def": "255 30 30",
+    "type": "color"
+   },
+   "pic": {
+    "def": "",
+    "type": "string"
+   },
+   "secs": {
+    "def": "1.2",
+    "type": "number"
+   },
+   "shake": {
+    "def": "true",
+    "type": "bool"
+   },
+   "sound": {
+    "def": "npc/stalker/go_alert2a.wav",
+    "type": "string"
+   },
+   "text": {
+    "def": "BOO!",
+    "type": "string"
+   },
+   "who": {
+    "def": "all",
+    "type": "choice"
+   }
+  }
+ },
  "particle": {
   "class": "mc_point",
   "ent": "info_particle_system",
@@ -534,6 +963,28 @@
    "pcf": {
     "def": "",
     "type": "string"
+   }
+  }
+ },
+ "patrol": {
+  "class": "mc_point",
+  "noLive": true,
+  "props": {
+   "grab": {
+    "def": "200",
+    "type": "number"
+   },
+   "next": {
+    "def": "",
+    "type": "string"
+   },
+   "run": {
+    "def": "false",
+    "type": "bool"
+   },
+   "wait": {
+    "def": "2",
+    "type": "number"
    }
   }
  },
@@ -647,6 +1098,30 @@
    "delay": {
     "def": "1",
     "type": "number"
+   }
+  }
+ },
+ "respawn": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "ForceSpawn",
+    ""
+   ],
+   "on": [
+    "ForceSpawn",
+    ""
+   ],
+   "toggle": [
+    "ForceSpawn",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "name": {
+    "def": "",
+    "type": "string"
    }
   }
  },
@@ -847,6 +1322,35 @@
    }
   }
  },
+ "splash": {
+  "autoFire": true,
+  "class": "mc_point",
+  "ent": "env_splash",
+  "inputs": {
+   "fire": [
+    "Splash",
+    ""
+   ],
+   "on": [
+    "Splash",
+    ""
+   ],
+   "toggle": [
+    "Splash",
+    ""
+   ]
+  },
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "scale": {
+    "def": "8",
+    "type": "number"
+   }
+  }
+ },
  "spotlight": {
   "class": "mc_point",
   "ent": "point_spotlight",
@@ -919,6 +1423,24 @@
    },
    "size": {
     "def": "30",
+    "type": "number"
+   }
+  }
+ },
+ "sun": {
+  "class": "mc_point",
+  "ent": "env_sun",
+  "props": {
+   "bright": {
+    "def": "3",
+    "type": "number"
+   },
+   "color": {
+    "def": "255 245 225",
+    "type": "color"
+   },
+   "size": {
+    "def": "16",
     "type": "number"
    }
   }
@@ -1013,6 +1535,42 @@
   },
   "zone": "trigger"
  },
+ "weapons": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "Trigger",
+    ""
+   ],
+   "on": [
+    "Trigger",
+    ""
+   ],
+   "toggle": [
+    "Trigger",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "auto": {
+    "def": "false",
+    "type": "bool"
+   },
+   "mode": {
+    "def": "give",
+    "type": "choice"
+   },
+   "weapons": {
+    "def": "weapon_pistol weapon_smg1",
+    "type": "string"
+   },
+   "who": {
+    "def": "one",
+    "type": "choice"
+   }
+  }
+ },
  "weather": {
   "class": "mc_point",
   "props": {
@@ -1025,6 +1583,78 @@
     "type": "choice"
    }
   }
+ },
+ "win": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "Trigger",
+    ""
+   ],
+   "on": [
+    "Trigger",
+    ""
+   ],
+   "toggle": [
+    "Trigger",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "after": {
+    "def": "6",
+    "type": "number"
+   },
+   "color": {
+    "def": "255 210 60",
+    "type": "color"
+   },
+   "msg": {
+    "def": "You escaped!",
+    "type": "string"
+   },
+   "sub": {
+    "def": "Thanks for playing",
+    "type": "string"
+   }
+  }
+ },
+ "wind": {
+  "class": "mc_point",
+  "ent": "env_wind",
+  "props": {
+   "gusts": {
+    "def": "true",
+    "type": "bool"
+   },
+   "max": {
+    "def": "60",
+    "type": "number"
+   },
+   "min": {
+    "def": "20",
+    "type": "number"
+   }
+  }
+ },
+ "zone_dust": {
+  "class": "mc_trigger",
+  "props": {
+   "amount": {
+    "def": "40",
+    "type": "number"
+   },
+   "color": {
+    "def": "255 245 220",
+    "type": "color"
+   },
+   "size": {
+    "def": "3",
+    "type": "number"
+   }
+  },
+  "zone": "dust"
  },
  "zone_grav": {
   "class": "mc_trigger",
@@ -1080,6 +1710,26 @@
   },
   "zone": "kill"
  },
+ "zone_ladder": {
+  "class": "mc_trigger",
+  "props": {
+   "speed": {
+    "def": "200",
+    "type": "number"
+   }
+  },
+  "zone": "ladder"
+ },
+ "zone_nclip": {
+  "class": "mc_trigger",
+  "props": {},
+  "zone": "nclip"
+ },
+ "zone_pclip": {
+  "class": "mc_trigger",
+  "props": {},
+  "zone": "pclip"
+ },
  "zone_push": {
   "class": "mc_trigger",
   "props": {
@@ -1097,5 +1747,19 @@
    }
   },
   "zone": "push"
+ },
+ "zone_teleport": {
+  "class": "mc_trigger",
+  "props": {
+   "target": {
+    "def": "",
+    "type": "string"
+   },
+   "who": {
+    "def": "players",
+    "type": "choice"
+   }
+  },
+  "zone": "teleport"
  }
 }

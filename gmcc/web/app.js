@@ -301,7 +301,9 @@ async function openWorkshop(map) {
   wsMap = map;
   const w = await api("workshop_info", map);
   $("wTitle").textContent = w.id ? "Update " + map + " on the Workshop" : "Upload " + map + " to the Workshop";
-  $("wName").value = w.title;
+  const tagged = /\s*\[GMC\]\s*/i.test(w.title || "");
+  $("wName").value = (w.title || "").replace(/\s*\[GMC\]\s*/ig, " ").trim();
+  $("wGmc").checked = tagged || !w.id;
   $("wIcon").src = w.icon || "img/g.png";
   $("wChangesRow").hidden = !w.id;
   $("wNewRow").hidden = !w.id;
@@ -324,7 +326,9 @@ async function openWorkshop(map) {
 $("wCancel").onclick = () => hide("mWorkshop");
 $("wGo").onclick = async () => {
   const tags = [...$("wTags").querySelectorAll("input:checked")].map((c) => c.value);
-  const r = await api("workshop_upload", wsMap, $("wName").value, tags, $("wChanges").value, $("wNew").checked);
+  let title = $("wName").value.trim();
+  if ($("wGmc").checked) title = title + " [GMC]";
+  const r = await api("workshop_upload", wsMap, title, tags, $("wChanges").value, $("wNew").checked);
   if (!r.ok) { $("wErr").textContent = r.error; return; }
   hide("mWorkshop");
   openProgress("Uploading " + wsMap, ["Pack (gmad)", "Upload to Steam (gmpublish)"]);

@@ -13,7 +13,7 @@
   <img class="logo" src="img/logo.png" alt="Garry's Map Creator Compiler">
   <div class="topinfo">
     <span id="gmodChip" class="chip">Looking for Garry's Mod...</span>
-    <span class="ver">GMCC <span id="ver">1.5</span></span>
+    <span class="ver">GMCC <span id="ver">1.6</span></span>
   </div>
 </header>
 
@@ -199,6 +199,7 @@
           <div class="row"><span>Tags</span><span class="tags" id="wTags"></span></div>
           <p class="note">Pick up to 2 tags. The picture is your map icon (change it with Change icon).</p>
           <label class="row" for="wChanges" id="wChangesRow"><span>What changed</span><span class="field"><input id="wChanges" maxlength="200" placeholder="Bigger house, new secret room..."></span></label>
+          <label class="check" for="wGmc"><input type="checkbox" id="wGmc" checked> Add <b>[GMC]</b> to the title <em>(so people can find maps made with Garry's Map Creator)</em></label>
           <label class="check" for="wNew" id="wNewRow"><input type="checkbox" id="wNew"> Upload as a new Workshop item instead <em>(if you deleted the old one)</em></label>
         </div>
       </div>
@@ -243,7 +244,8 @@
         <li>Changed your build? Save it again in Map Creator, then press <b>Update</b> next to the map here.</li>
         <li>Want to keep working on it in Hammer? Press <b>Save as VMF</b>. It goes in <b>garrysmod/mapsrc</b>.</li>
       </ol>
-      <p class="note">Everything comes along: dupes, welds and ropes, signs, checkpoints, hint zones, item spawners, mirrors, security cameras, screens, playermodel ragdolls and NPCs, vehicles, skybox textures and 3D skyboxes. If your map uses models from addons, GMCC tells you which ones so you can add them as required items on the Workshop. GMCC packs the Map Creator-only stuff into the map and it's rebuilt a second after the map loads. If anything ever gets skipped, GMCC tells you.</p>
+      <p class="note">Everything comes along: dupes, welds and ropes, signs, checkpoints, hint zones, item spawners, mirrors, security cameras, screens, playermodel ragdolls and NPCs, vehicles, skybox textures and 3D skyboxes, plus all the 2.3 nodes: collectibles and key doors, teleport and clip zones, ladders, patrols, cutscenes, jumpscares, the win screen, day / night, the Sun node and your navmesh (with AI nodes for Half-Life 2 NPCs). If your map uses models from addons, GMCC tells you which ones so you can add them as required items on the Workshop. GMCC packs the Map Creator-only stuff into the map and it's rebuilt a second after the map loads. If anything ever gets skipped, GMCC tells you.</p>
+      <p class="note"><b>Shiny surfaces:</b> GMCC puts cubemaps in your map. Load it once, type <b>sv_cheats 1</b> then <b>buildcubemaps</b> in the console, and reflections are made for good.</p>
       <div class="btnrow"><button class="btn primary" id="bHelpClose">Got it</button></div>
     </div>
   </section>

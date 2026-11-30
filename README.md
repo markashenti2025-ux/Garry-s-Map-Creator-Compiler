@@ -63,6 +63,16 @@ Workshop upload uses Garry's Mod's own Linux / Mac versions of gmad and gmpublis
 - Playermodel ragdolls and NPCs from the Characters tab, and addon cars with their own handling
 - Tells you which Workshop addons your map's models come from, so you can add them as required items
 
+**New in 1.6** (for Map Creator 2.3):
+- Teleport zones, player clips, NPC clips, ladders and dust motes become real Hammer brushes
+- Swinging doors (func_door_rotating on the hinge), looping / self-starting platforms and breakable parts (func_breakable)
+- Gate (logic_branch), Compare (logic_compare hooked to its counter), Respawn copies (point_template), NPC "go here and act" (scripted_sequence), NPC relationships, electric beams, wind and splashes
+- The Sun node sets the map's sunlight and shadows, and the Sky tab's Darkness dims it
+- Collectibles and key doors, give / take weapons, patrol points, cutscene cameras, jumpscares, colour correction, day / night and the win screen run in the map through GMCC's Lua
+- Your navmesh from Map Creator is rebuilt in the map (nextbots walk right away), with AI nodes for Half-Life 2 NPCs
+- Cubemaps get placed for you (type `buildcubemaps` in the console once)
+- Upload to Workshop can add **[GMC]** to the title so people can find maps made with Map Creator
+
 If anything ever gets skipped, GMCC tells you.
 
 ## Running from source
