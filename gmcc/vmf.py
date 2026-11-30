@@ -122,13 +122,14 @@ class Builder:
                       "hints": [], "jumppads": [], "ragdolls": [], "npcs": [],
                       # 2.3 nodes that GMCC's Lua runs in the map (collectibles, cutscenes, the win screen...)
                       "collects": [], "weapons": [], "patrols": [], "wins": [], "cuts": [], "overlays": [], "colorfx": [],
-                      "daynight": [], "keydoors": []}
+                      "daynight": [], "keydoors": [], "levels": [], "retex": []}
         self.sun = None           # a Sun node: (direction to the sun, colour, brightness)
         self.nav_cells = []       # Toolbox > Navmesh squares: [(x, y, z) middle of each]
         self.fog = False
         self.weather = None
         self.biggest_floor = None
         self.tp_made = set()
+        self.canisters = []
         self.cube_spots = []
 
     # -- basics
@@ -579,8 +580,14 @@ class Builder:
         sc = float(o.get("sc") or 1)
         if abs(sc - 1) > 0.001:
             kv["modelscale"] = num(sc)
-        if o.get("mat"):
-            self.warn("Painted textures on props don't carry over (only on parts / terrain)")
+        if o.get("mat") or o.get("submat"):
+            # retextured props: GMCC's Lua puts the textures back on when the map loads
+            mat = o.get("mat") or ""
+            subs = [[int(sm[0]), str(sm[1])] for sm in (o.get("submat") or []) if isinstance(sm, (list, tuple)) and len(sm) >= 2]
+            if mat.startswith("img:") or any(s[1].startswith("img:") for s in subs):
+                self.warn("Your own pictures on props don't carry over (only on parts / terrain)")
+            else:
+                self.extra["retex"].append({"name": self.tname(o), "mat": mat, "sub": subs})
         self.no_grab(o, kv)
         if o.get("nophys"):
             kv["_nograb"] = True
@@ -818,7 +825,7 @@ class Builder:
                     self.auto_outs.append(("OnMapSpawn", "%s,%s,%s,0.5,-1" % (self.tname(o), name, param)))
 
     # ---------------------------------------------------------- 2.3 nodes run by GMCC's Lua inside the map
-    LUA_NODES = ("collect", "weapons", "patrol", "win", "cutscene", "overlay", "colorfx", "daynight", "respawn")
+    LUA_NODES = ("collect", "weapons", "patrol", "win", "cutscene", "overlay", "colorfx", "daynight", "respawn", "changelevel")
 
     def export_lua_node(self, o, key):
         """A named logic_relay catches the links (GMCC's Lua sees the input and does the work, like the music node).
@@ -877,6 +884,13 @@ class Builder:
         elif key == "colorfx":
             base.update(bright=n("bright"), contrast=n("contrast"), colour=n("colour"), tint=self.pcolor(o, "tint"), on=b("on"))
             self.extra["colorfx"].append(base)
+        elif key == "changelevel":
+            save = re.sub(r"[^a-z0-9_\-]", "_", (g("save") or "").lower())[:48]
+            mp = re.sub(r"[^A-Za-z0-9_\-]", "", g("map") or "") or save
+            if not mp:
+                self.warn("A Change level node has no map name, so it does nothing")
+            base.update(map=mp, arrive=g("arrive"), keep=b("keep"), fade=b("fade"))
+            self.extra["levels"].append(base)
         elif key == "daynight":
             if self.extra["daynight"]:
                 return
@@ -930,9 +944,7 @@ class Builder:
                                   "Width": 1.5, "TextureScale": 1, "Collide": 0, "RopeMaterial": mat, "MoveSpeed": 64, "PositionInterpolator": 2})
 
     def finish_lua(self):
-        has_extra = any(self.extra.values()) or bool(self.nograb)
-        if not self.lua_dupes and not self.lua_cons and not has_extra:
-            return
+        # (always on: a map reached with a Change level node hands back the weapons, health and items people carried)
         held = set(self.phys_ids) | {d["id"] for d in self.lua_dupes}
         freeze, unfreeze = [], []
         for i in sorted(held):
@@ -941,9 +953,12 @@ class Builder:
         self.lua = {"dupes": self.lua_dupes, "constraints": self.lua_cons, "freeze": freeze, "unfreeze": unfreeze}
         self.lua.update(self.extra)
         self.lua["nograb"] = sorted(self.nograb)
+        # where named things are ("Arrive at" on a Change level node in the map before this one)
+        self.lua["arrives"] = {o["name"]: [round(self.pos(o)[0]), round(self.pos(o)[1]), round(self.pos(o)[2]), round(self.ang(o)[1])]
+                               for o in self.objs if o.get("name") and isinstance(o.get("name"), str)}
         x = self.extra
         self.lua["client"] = bool(x["signs"] or x["mirrors"] or x["screens"] or x["music"] or x["hints"] or x["collects"] or x["wins"] or x["overlays"]
-                                  or x["colorfx"] or x["daynight"] or x["keydoors"])
+                                  or x["colorfx"] or x["daynight"] or x["keydoors"] or x["retex"])
         self.lua["dark"] = float((self.save.get("sky") or {}).get("dark") or 0)
         if self.extra["screens"] and not self.extra["cameras"]:
             self.warn("A Screen has no Security camera to show")
@@ -1048,7 +1063,10 @@ class Builder:
         if key == "ammo_crate":
             return {"AmmoType": g("ammo") or "1"}
         if key == "canister":
-            return {"HeadcrabType": g("crab") or "0", "HeadcrabCount": n("count"), "FlightSpeed": 3000, "FlightTime": 3, "StartingHeight": 0,
+            # launched from inside the map (from the skybox it used to crash into the sky): the height is
+            # worked out once the size of the map is known (see build)
+            self.canisters.append((self.pos(o), self.ang(o)[1]))
+            return {"HeadcrabType": g("crab") or "0", "HeadcrabCount": n("count"), "FlightSpeed": 3000, "FlightTime": 3, "StartingHeight": "__CANH_%d__" % (len(self.canisters) - 1),
                     "Damage": n("dmg"), "DamageRadius": 300, "SmokeLifetime": 15, "spawnflags": 0}
         return {}
 
@@ -1099,15 +1117,34 @@ class Builder:
             raw = [(int(t[0]), int(t[1]), float(t[2])) for t in nav.get("list") or [] if isinstance(t, (list, tuple)) and len(t) >= 3]
         except (TypeError, ValueError):
             raw = []
+        # AI nodes placed in Toolbox > Navmesh (ground + air) win over the automatic ones
+        ai = self.save.get("ainodes") or {}
+
+        def pts(lst):
+            out = []
+            for t in lst or []:
+                try:
+                    out.append((float(t[0]), float(t[1]), float(t[2])))
+                except (TypeError, ValueError, IndexError):
+                    pass
+            return out
+        ground, air = pts(ai.get("g")), pts(ai.get("a"))
+        nid = 0
+        for p in ground[:1500]:
+            nid += 1
+            self.entity("info_node", {"origin": vstr(p), "nodeid": nid})
+        for p in air[:1500]:
+            nid += 1
+            self.entity("info_node_air", {"origin": vstr(p), "nodeid": nid, "nodeheight": 0})
         if not raw:
             for p in self.cube_spots[:8]:
                 self.entity("env_cubemap", {"origin": vstr(p), "cubemapsize": 0})
             return
         self.extra["nav"] = [{"cell": cell, "list": [[x, y, round(z)] for x, y, z in raw]}]
         mids = [((x + 0.5) * cell, (y + 0.5) * cell, z) for x, y, z in raw]
-        # AI nodes: about one every 160 units
-        seen, nodes = set(), 0
-        for p in mids:
+        # AI nodes: about one every 160 units (only if none were placed by hand)
+        seen, nodes = set(), (10 ** 9 if ground else nid)
+        for p in mids if not ground else []:
             k = (math.floor(p[0] / 160), math.floor(p[1] / 160), math.floor(p[2] / 64))
             if k in seen:
                 continue
@@ -1210,6 +1247,16 @@ class Builder:
         M = 16000
         mins = [max(self.mins[0] - 512, -M), max(self.mins[1] - 512, -M), max(self.mins[2] - 256, -M)]
         maxs = [min(self.maxs[0] + 512, M), min(self.maxs[1] + 512, M), min(self.maxs[2] + 1024, M)]
+        # headcrab canisters start inside the sky box, just under the top, back along the way they fly in
+        for i, (cp, yaw) in enumerate(self.canisters):
+            back = (math.cos(math.radians(yaw)) * -0.5, math.sin(math.radians(yaw)) * -0.5)  # 60 degrees: 0.5 sideways per 1 along
+            h = maxs[2] - 96 - cp[2]
+            for ax in (0, 1):
+                if abs(back[ax]) > 1e-6:
+                    edge = (maxs[ax] - 64 - cp[ax]) if back[ax] > 0 else (cp[ax] - mins[ax] - 64)
+                    h = min(h, edge / abs(back[ax]) * 0.866)
+            h = int(max(64, min(4000, h)))
+            self.ents = [e.replace('"__CANH_%d__"' % i, '"%d"' % h) for e in self.ents]
         if self.opts.get("ground"):
             self.world.append(self.aabb((mins[0], mins[1], self.mins[2] - 64), (maxs[0], maxs[1], self.mins[2] - 32),
                                         {"top": "nature/grassfloor002a", "bottom": "tools/toolsnodraw", "sides": "tools/toolsnodraw"}))

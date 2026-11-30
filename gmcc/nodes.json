@@ -125,6 +125,46 @@
    }
   }
  },
+ "changelevel": {
+  "class": "mc_point",
+  "inputs": {
+   "fire": [
+    "Trigger",
+    ""
+   ],
+   "on": [
+    "Trigger",
+    ""
+   ],
+   "toggle": [
+    "Trigger",
+    ""
+   ]
+  },
+  "noLive": true,
+  "props": {
+   "arrive": {
+    "def": "",
+    "type": "string"
+   },
+   "fade": {
+    "def": "true",
+    "type": "bool"
+   },
+   "keep": {
+    "def": "true",
+    "type": "bool"
+   },
+   "map": {
+    "def": "",
+    "type": "string"
+   },
+   "save": {
+    "def": "",
+    "type": "string"
+   }
+  }
+ },
  "charger_health": {
   "class": "mc_point",
   "ent": "item_healthcharger",

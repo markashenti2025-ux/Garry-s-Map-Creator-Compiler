@@ -550,6 +550,76 @@ if nav and navmesh and navmesh.CreateNavArea then
 	end)
 end
 
+-- ================= 2.4: change level (keeps weapons, health, armor, items) =================
+local function pkey(p) return (game.SinglePlayer() and "sp") or p:SteamID64() or tostring(p:UserID()) end
+local function carryOf(p)
+	local t = { hp = p:Health(), ar = p:Armor(), inv = p.GMCC_Inv, w = {}, ammo = {} }
+	local aw = p:GetActiveWeapon()
+	if IsValid(aw) then t.act = aw:GetClass() end
+	for _, w in ipairs(p:GetWeapons()) do t.w[#t.w + 1] = { c = w:GetClass(), c1 = w:Clip1(), c2 = w:Clip2() } end
+	for id, n in pairs(p:GetAmmo()) do t.ammo[game.GetAmmoName(id) or tostring(id)] = n end
+	return t
+end
+for _, lv in ipairs(data.levels or {}) do
+	relays[lv.name] = function(i)
+		if not FIRE[i] or GMCC_Changing or (lv.map or "") == "" then return end
+		if not file.Exists("maps/" .. lv.map .. ".bsp", "GAME") then
+			for _, p in ipairs(player.GetAll()) do p:PrintMessage(HUD_PRINTCENTER, "Next level \"" .. lv.map .. "\" isn't installed") end
+			return
+		end
+		GMCC_Changing = true
+		local c = { t = os.time(), map = lv.map, arrive = lv.arrive or "", players = {} }
+		if lv.keep then for _, p in ipairs(player.GetAll()) do if p:Alive() then c.players[pkey(p)] = carryOf(p) end end end
+		file.Write("gmcc_carry.txt", util.TableToJSON(c))
+		if lv.fade then for _, p in ipairs(player.GetAll()) do p:ScreenFade(SCREENFADE.OUT, color_black, 0.7, 3) end end
+		timer.Simple(lv.fade and 0.9 or 0.1, function() RunConsoleCommand("changelevel", lv.map) end)
+	end
+end
+-- arriving from the level before: hand everything back (once per player)
+do
+	local c = util.JSONToTable(file.Read("gmcc_carry.txt", "DATA") or "")
+	if c and (c.map == MAP or c.map == game.GetMap()) and os.time() - (tonumber(c.t) or 0) < 300 then
+		local given = {}
+		local function give(p, idx)
+			if not IsValid(p) or given[pkey(p)] then return end
+			local t = c.players and (c.players[pkey(p)] or c.players["sp"])
+			given[pkey(p)] = true
+			if t then
+				p:StripWeapons() p:StripAmmo()
+				for _, w in ipairs(t.w or {}) do
+					local x = p:Give(w.c, true)
+					if IsValid(x) then
+						if (w.c1 or -1) >= 0 then x:SetClip1(w.c1) end
+						if (w.c2 or -1) >= 0 then x:SetClip2(w.c2) end
+					end
+				end
+				for name, n in pairs(t.ammo or {}) do p:SetAmmo(n, name) end
+				if t.act then p:SelectWeapon(t.act) end
+				if (t.hp or 0) > 0 then p:SetHealth(t.hp) end
+				if t.ar then p:SetArmor(t.ar) end
+				if t.inv then p.GMCC_Inv = t.inv p:SetNWString("GMCC_Inv", util.TableToJSON(t.inv)) end
+			end
+			local a = (data.arrives or {})[c.arrive or ""]
+			if a then
+				p:SetPos(Vector(a[1], a[2], a[3] + 4) + Vector(((idx or 1) - 1) % 3 * 40, math.floor(((idx or 1) - 1) / 3) * 40, 0))
+				p:SetEyeAngles(Angle(0, a[4] or 0, 0))
+			end
+			p:ScreenFade(SCREENFADE.IN, color_black, 0.8, 0)
+		end
+		hook.Add("PlayerSpawn", "GMCC_Carry", function(p) timer.Simple(0.5, function() give(p) end) end)
+		for i, p in ipairs(player.GetAll()) do if p:Alive() then timer.Simple(0.3, function() give(p, i) end) end end
+		timer.Simple(300, function() hook.Remove("PlayerSpawn", "GMCC_Carry") end)
+	end
+end
+
+-- ================= 2.4: retextured props =================
+for _, r in ipairs(data.retex or {}) do
+	for _, e in ipairs(ents.FindByName(r.name)) do
+		if (r.mat or "") ~= "" then e:SetMaterial(r.mat) end
+		for _, s in ipairs(r.sub or {}) do e:SetSubMaterial(tonumber(s[1]) or 0, s[2] or "") end
+	end
+end
+
 -- signs, mirrors, screens and music are handled by each player's game: tell it to run its script
 if data.client then
 	local code = "local s=file.Read('gmcc/" .. MAP .. "_cl.txt','BSP') or file.Read('gmcc/" .. MAP .. "_cl.txt','GAME') if s then RunString(s,'GMCC') end"
@@ -784,6 +854,23 @@ if #(data.hints or {}) > 0 then
 			draw.SimpleText(l, font, ScrW() / 2, y + 10 + (i - 1) * lh, Color(255, 255, 255, 255 * hintA), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
 		end
 	end)
+end
+-- ---------- 2.4: world textures on props need a model copy ("!mc/<texture>") ----------
+if #(data.retex or {}) > 0 then
+	local made = {}
+	local function need(m)
+		if not m or not string.StartWith(m, "!mc/") then return end
+		local name = string.sub(m, 5)
+		if made[name] then return end
+		made[name] = true
+		local src = Material(name)
+		local tex = (src and not src:IsError() and src:GetTexture("$basetexture")) or nil
+		CreateMaterial("mc/" .. name, "VertexLitGeneric", { ["$basetexture"] = (tex and not tex:IsError()) and tex:GetName() or name })
+	end
+	for _, r in ipairs(data.retex) do
+		need(r.mat)
+		for _, s in ipairs(r.sub or {}) do need(s[2]) end
+	end
 end
 -- ---------- 2.3: collectibles (spin + glow) + what you're carrying ----------
 if #(data.collects or {}) > 0 or #(data.keydoors or {}) > 0 then

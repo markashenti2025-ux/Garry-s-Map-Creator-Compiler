@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.6"
+VERSION = "1.7"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -392,6 +392,20 @@ class Api:
         j.update(stage="Turning your save into a map file...", step=1, pct=3)
         cache = {}
         text, count, warns, _, lua = vmf.build_vmf(save, ground=ground, image_info=lambda r: cache.setdefault(r, image_info(r)), mapname=mapname)
+        # your own sounds / music (loose files in garrysmod/sound, like sound/mapcreator/...) go inside the map
+        snd_keys = {"sound": ("sound",), "music": ("custom", "track"), "overlay": ("sound",), "collect": ("sound",)}
+        snds = set()
+        for o in save.get("objects") or []:
+            ks = snd_keys.get(o.get("key") or "") if o.get("kind") == "node" else None
+            props = ((o.get("node") or {}).get("props") or {}) if ks else {}
+            for k in ks or ():
+                v = str(props.get(k) or "").replace("\\", "/").lstrip("/")
+                if v and ".." not in v and os.path.isfile(os.path.join(gm, "sound", v)):
+                    snds.add(v)
+        for v in sorted(snds):
+            packed.append(("sound/" + v, os.path.join(gm, "sound", v)))
+        if snds:
+            self._log("Packing %d of your own sounds into the map" % len(snds))
         if lua:
             # dupes + constraints: packed into the map, rebuilt by a lua_run when it loads
             import json as _json

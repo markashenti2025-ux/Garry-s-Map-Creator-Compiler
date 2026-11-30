@@ -63,6 +63,13 @@ Workshop upload uses Garry's Mod's own Linux / Mac versions of gmad and gmpublis
 - Playermodel ragdolls and NPCs from the Characters tab, and addon cars with their own handling
 - Tells you which Workshop addons your map's models come from, so you can add them as required items
 
+**New in 1.7** (for Map Creator 2.4):
+- Change level nodes: compiled maps link up into a campaign, and players keep their weapons, health, armor and items
+- AI nodes and air nodes you place (or generate) in Map Creator go into the map as info_node / info_node_air
+- Retextured props (whole model or single parts) keep their textures
+- Your own music and sounds (from garrysmod/sound) get packed into the map
+- Headcrab canisters launch from inside the map instead of crashing into the sky
+
 **New in 1.6** (for Map Creator 2.3):
 - Teleport zones, player clips, NPC clips, ladders and dust motes become real Hammer brushes
 - Swinging doors (func_door_rotating on the hinge), looping / self-starting platforms and breakable parts (func_breakable)
