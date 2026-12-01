@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.7"
+VERSION = "1.7.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -171,6 +171,11 @@ class Api:
                 if t is None:
                     t = webview.FileDialog.FOLDER
                 r = self._window.create_file_dialog(t)
+            elif kind == "vmf":
+                t = getattr(webview, "OPEN_DIALOG", None)
+                if t is None:
+                    t = webview.FileDialog.OPEN
+                r = self._window.create_file_dialog(t, file_types=("Hammer maps (*.vmf)", "All files (*.*)"))
             else:
                 t = getattr(webview, "OPEN_DIALOG", None)
                 if t is None:
@@ -279,7 +284,29 @@ class Api:
         return {"ok": True, "name": n, "msg": "Will be saved as maps/%s.bsp" % n}
 
     # ------------------------------------------------------------ compiling
-    def compile(self, save_name, mapname, quality="normal", ground=False, icon=None):
+    def pick_base_vmf(self):
+        """Remix: the original map's VMF (decompiled with BSPSource), so its buildings go into the new map too."""
+        p = self._dialog("vmf")
+        if not p:
+            return {"ok": False}
+        try:
+            with open(p, "r", encoding="utf-8", errors="replace") as fh:
+                head = fh.read(4000)
+        except OSError as e:
+            return {"ok": False, "error": "Couldn't read that file: %s" % e}
+        if "world" not in head and "versioninfo" not in head:
+            return {"ok": False, "error": "That doesn't look like a Hammer map (.vmf)."}
+        return {"ok": True, "path": p, "name": os.path.basename(p)}
+
+    def _read_base(self, base):
+        if not base:
+            return None
+        if not os.path.isfile(base):
+            raise vmf.ExportError("The original map's VMF is gone (%s). Pick it again or clear it." % base)
+        with open(base, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+
+    def compile(self, save_name, mapname, quality="normal", ground=False, icon=None, base=None):
         with self._lock:
             if self._job and not self._job.get("done"):
                 return {"ok": False, "error": "Already compiling."}
@@ -293,6 +320,7 @@ class Api:
                 quality = "normal"
             self._job = {"kind": "compile", "save": save_name, "map": n, "quality": quality, "stage": "Getting ready...", "step": 0, "pct": 0, "log": [],
                         "done": False, "ok": False, "error": "", "tips": [], "warnings": [], "needs": [], "started": time.time(), "cancel": False}
+            self._base = base or None
             threading.Thread(target=self._compile, args=(gm, save_name, n, quality, bool(ground), icon), daemon=True).start()
             return {"ok": True}
 
@@ -318,7 +346,7 @@ class Api:
         if len(self._job["log"]) > 4000:
             del self._job["log"][:1000]
 
-    def export_vmf(self, save_name, mapname, ground=False):
+    def export_vmf(self, save_name, mapname, ground=False, base=None):
         """Save as VMF: a Hammer file of the build, to open in Hammer and keep working on.
         Goes in garrysmod/mapsrc/. Pictures go in garrysmod/materials/gmcc/<map>/ and the
         GMCC extras (dupes, signs, mirrors...) in garrysmod/gmcc/, so a Hammer compile still finds them."""
@@ -336,6 +364,7 @@ class Api:
             work = os.path.join(gmod.config_dir(), "work", mapname)
             os.makedirs(work, exist_ok=True)
             j = {"warnings": [], "needs": []}
+            self._base = base or None
             text, count, packed = self._prepare(gm, save, mapname, ground, work, j)
             src = os.path.join(gm, "mapsrc")
             os.makedirs(src, exist_ok=True)
@@ -391,7 +420,11 @@ class Api:
 
         j.update(stage="Turning your save into a map file...", step=1, pct=3)
         cache = {}
-        text, count, warns, _, lua = vmf.build_vmf(save, ground=ground, image_info=lambda r: cache.setdefault(r, image_info(r)), mapname=mapname)
+        base_text = self._read_base(getattr(self, "_base", None))
+        if base_text:
+            self._log("Remix: adding your build to the original map's VMF")
+        text, count, warns, _, lua = vmf.build_vmf(save, ground=ground and not base_text, image_info=lambda r: cache.setdefault(r, image_info(r)),
+                                                   mapname=mapname, base_text=base_text)
         # your own sounds / music (loose files in garrysmod/sound, like sound/mapcreator/...) go inside the map
         snd_keys = {"sound": ("sound",), "music": ("custom", "track"), "overlay": ("sound",), "collect": ("sound",)}
         snds = set()

@@ -63,6 +63,11 @@ Workshop upload uses Garry's Mod's own Linux / Mac versions of gmad and gmpublis
 - Playermodel ragdolls and NPCs from the Characters tab, and addon cars with their own handling
 - Tells you which Workshop addons your map's models come from, so you can add them as required items
 
+**New in 1.7.2** (for Map Creator 2.4.2):
+- Remix real maps: built on gm_construct or another map? Decompile it with BSPSource and pick its .vmf, and your build goes into the original map instead of an empty box
+- NPC weapons picked in Map Creator (Half-Life 2 or addon weapons) carry over
+- The 3D skybox area is twice as wide (matches Map Creator 2.4.2)
+
 **New in 1.7** (for Map Creator 2.4):
 - Change level nodes: compiled maps link up into a campaign, and players keep their weapons, health, armor and items
 - AI nodes and air nodes you place (or generate) in Map Creator go into the map as info_node / info_node_air

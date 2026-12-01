@@ -122,6 +122,10 @@ async function selectSave(name) {
   const prev = S.maps.find((m) => m.map === $("mapName").value);
   if (prev) { $("quality").value = prev.quality; $("ground").checked = !!prev.ground; }
   else { $("quality").value = "normal"; $("ground").checked = s.map !== "mc_baseplate"; }
+  // remix: built on a real map (not the baseplate) -> offer to merge into that map's VMF
+  baseVmf = null; $("baseName").textContent = ""; $("bBaseClear").hidden = true;
+  $("remixMap").textContent = s.map;
+  $("remixBox").hidden = !s.map || s.map === "mc_baseplate" || s.map === "?";
   await checkName();
   if (!s.ok) hardySay("Hmm, I can't read that save. It might be broken - try saving it again in Map Creator.", "worried");
 }
@@ -143,9 +147,20 @@ async function checkName() {
 let nameTimer = 0;
 $("mapName").addEventListener("input", () => { clearTimeout(nameTimer); nameTimer = setTimeout(checkName, 250); });
 
+// ------------------------------------------------------------ remix (original map's VMF)
+let baseVmf = null;
+$("bBase").onclick = async () => {
+  const r = await api("pick_base_vmf");
+  if (!r.ok) { if (r.error) hardySay(r.error, "worried"); return; }
+  baseVmf = r.path; $("baseName").textContent = r.name; $("bBaseClear").hidden = false;
+  $("ground").checked = false;
+  hardySay("Nice! Your build goes into " + r.name + ", so the original map's buildings stay.", "happy");
+};
+$("bBaseClear").onclick = () => { baseVmf = null; $("baseName").textContent = ""; $("bBaseClear").hidden = true; };
+
 // ------------------------------------------------------------ compiling
-async function startCompile(save, map, quality, ground, icon) {
-  const r = await api("compile", save, map, quality, ground, icon);
+async function startCompile(save, map, quality, ground, icon, base) {
+  const r = await api("compile", save, map, quality, ground, icon, base || null);
   if (!r.ok) { hardySay(r.error || "Couldn't start compiling.", "worried"); return; }
   openProgress("Compiling " + map, ["Save → map file", "Walls (vbsp)", "Visibility (vvis)", "Lighting (vrad)"]);
   hardySay("Compiling! The lighting step takes the longest, so grab a snack.", "think");
@@ -155,13 +170,13 @@ async function startCompile(save, map, quality, ground, icon) {
 $("bCompile").onclick = () => {
   if (!selected) return;
   const icon = chosenIcon === "auto" ? "auto" : chosenIcon ? chosenIcon.path : null;
-  startCompile(selected, $("mapName").value, $("quality").value, $("ground").checked, icon);
+  startCompile(selected, $("mapName").value, $("quality").value, $("ground").checked, icon, baseVmf);
 };
 
 // Save as VMF: a Hammer file of the build
 $("bVmf").onclick = async () => {
   if (!selected) return;
-  const r = await api("export_vmf", selected, $("mapName").value, $("ground").checked);
+  const r = await api("export_vmf", selected, $("mapName").value, $("ground").checked, baseVmf);
   if (!r.ok) { hardySay(r.error || "Couldn't save the VMF.", "worried"); return; }
   let text = "Saved " + r.path + "\n\nOpen it in Hammer to keep working on it. Compile it with the same name (" + r.mapname + ") so the extras still work.";
   if (r.extras) text += "\n\nDupes, signs, mirrors and other Map Creator-only things are rebuilt by a lua_run when the map loads. Their files went into garrysmod/gmcc - pack that folder into the map (like you pack custom content) if you share it.";

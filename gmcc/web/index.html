@@ -13,7 +13,7 @@
   <img class="logo" src="img/logo.png" alt="Garry's Map Creator Compiler">
   <div class="topinfo">
     <span id="gmodChip" class="chip">Looking for Garry's Mod...</span>
-    <span class="ver">GMCC <span id="ver">1.7</span></span>
+    <span class="ver">GMCC <span id="ver">1.7.2</span></span>
   </div>
 </header>
 
@@ -67,6 +67,15 @@
             </select>
           </label>
           <label class="check" for="ground"><input type="checkbox" id="ground"> Add grass ground under everything <em>(if you built on the map's floor)</em></label>
+          <div id="remixBox" class="note" hidden>
+            <b>Remix:</b> you built on <b id="remixMap"></b>. Only what <i>you</i> built goes into the new map, because a compiled map can't be copied into another one.
+            To keep the original map's buildings too, decompile it with <b>BSPSource</b> (free) and pick the .vmf it makes here:
+            <div class="remixrow">
+              <button class="btn" id="bBase" type="button">Pick the original map's VMF...</button>
+              <span id="baseName"></span>
+              <button class="btn" id="bBaseClear" type="button" hidden>Clear</button>
+            </div>
+          </div>
         </div>
 
         <h3 class="sec">Map icon</h3>

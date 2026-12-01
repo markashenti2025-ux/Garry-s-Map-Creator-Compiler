@@ -263,7 +263,8 @@ for _, n in ipairs(data.npcs or {}) do
 		if not IsValid(e) then return end
 		e:SetKeyValue("citizentype", "4")
 		e:SetKeyValue("model", n.mdl)
-		e:SetKeyValue("additionalequipment", n.enemy and "weapon_smg1" or "weapon_pistol")
+		local w = (n.wep and n.wep ~= "") and n.wep or (n.enemy and "weapon_smg1" or "weapon_pistol")
+		if w ~= "none" then e:SetKeyValue("additionalequipment", w) end
 		e:SetKeyValue("spawnflags", "9216")
 		e:SetPos(vec(n.p)) e:SetAngles(Angle(0, ang(n.a).y, 0))
 		e:Spawn() e:Activate()

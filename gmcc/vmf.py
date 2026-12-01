@@ -27,8 +27,8 @@ def num(n):
 def vstr(v): return "%s %s %s" % (num(v[0]), num(v[1]), num(v[2]))
 # 3D skybox: same numbers as Map Creator's sh_sky3d.lua
 SKY_SCALE = 16
-SKY_MINS = (-1024.0, -1024.0, -256.0)
-SKY_MAXS = (1024.0, 1024.0, 768.0)
+SKY_MINS = (-2048.0, -2048.0, -256.0)
+SKY_MAXS = (2048.0, 2048.0, 768.0)
 
 
 def add(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
@@ -615,6 +615,9 @@ class Builder:
             kv.update(extra[1])
         if o.get("mdl") and cls not in ("npc_citizen",):
             kv["model"] = o["mdl"]
+        # the weapon picked in Map Creator ("none" = empty-handed); addon weapons need their addon installed
+        if o.get("wep"):
+            kv["additionalequipment"] = "" if o["wep"] == "none" else o["wep"]
         self.no_grab(o, kv)
         self.entity(cls, kv)
         self.grow(self.pos(o), 64)
@@ -1096,7 +1099,7 @@ class Builder:
             key = o.get("key") or ""
             mdl = key[2:] if key[1:2] == "|" else o.get("mdl")
             if mdl:
-                self.extra["npcs"].append({"p": o.get("p"), "a": o.get("a"), "mdl": mdl, "enemy": key.startswith("e|")})
+                self.extra["npcs"].append({"p": o.get("p"), "a": o.get("a"), "mdl": mdl, "enemy": key.startswith("e|"), "wep": o.get("wep") or ""})
                 self.grow(self.pos(o), 64)
         elif kind == "dupe":
             if o.get("dupe"):
@@ -1233,8 +1236,12 @@ class Builder:
         if count == 0 or self.mins[0] == math.inf:
             raise ExportError("This save is empty, so there's nothing to compile.")
 
+        base = self.opts.get("base")
+        has = (lambda cls: bool(base) and ('"classname" "%s"' % cls) in base)
         # somewhere to spawn
-        if self.spawns == 0:
+        if self.spawns == 0 and has("info_player_start"):
+            pass
+        elif self.spawns == 0:
             p = self.biggest_floor[1] if self.biggest_floor else ((self.mins[0] + self.maxs[0]) / 2, (self.mins[1] + self.maxs[1]) / 2, self.maxs[2])
             self.entity("info_player_start", {"origin": vstr(add(p, (0, 0, 16))), "angles": "0 0 0"})
             self.warn("No Spawn point node, so players spawn in the middle of the biggest floor")
@@ -1263,12 +1270,14 @@ class Builder:
                                         {"top": "nature/grassfloor002a", "bottom": "tools/toolsnodraw", "sides": "tools/toolsnodraw"}))
         T, SKY = 16, "tools/toolsskybox"
         a = self.aabb
-        self.world.append(a((mins[0] - T, mins[1] - T, maxs[2]), (maxs[0] + T, maxs[1] + T, maxs[2] + T), SKY))
-        self.world.append(a((mins[0] - T, mins[1] - T, mins[2] - T), (maxs[0] + T, maxs[1] + T, mins[2]), SKY))
-        self.world.append(a((mins[0] - T, mins[1] - T, mins[2]), (mins[0], maxs[1] + T, maxs[2]), SKY))
-        self.world.append(a((maxs[0], mins[1] - T, mins[2]), (maxs[0] + T, maxs[1] + T, maxs[2]), SKY))
-        self.world.append(a((mins[0], mins[1] - T, mins[2]), (maxs[0], mins[1], maxs[2]), SKY))
-        self.world.append(a((mins[0], maxs[1], mins[2]), (maxs[0], maxs[1] + T, maxs[2]), SKY))
+        if not base:
+            # (a remix keeps the original map's own sky + walls)
+            self.world.append(a((mins[0] - T, mins[1] - T, maxs[2]), (maxs[0] + T, maxs[1] + T, maxs[2] + T), SKY))
+            self.world.append(a((mins[0] - T, mins[1] - T, mins[2] - T), (maxs[0] + T, maxs[1] + T, mins[2]), SKY))
+            self.world.append(a((mins[0] - T, mins[1] - T, mins[2]), (mins[0], maxs[1] + T, maxs[2]), SKY))
+            self.world.append(a((maxs[0], mins[1] - T, mins[2]), (maxs[0] + T, maxs[1] + T, maxs[2]), SKY))
+            self.world.append(a((mins[0], mins[1] - T, mins[2]), (maxs[0], mins[1], maxs[2]), SKY))
+            self.world.append(a((mins[0], maxs[1], mins[2]), (maxs[0], maxs[1] + T, maxs[2]), SKY))
         # the 3D skybox room gets its own sky walls
         if self.sky_room:
             smn, smx = self.sky_room
@@ -1279,7 +1288,8 @@ class Builder:
             self.world.append(a((smn[0], smn[1] - T, smn[2]), (smx[0], smn[1], smx[2]), SKY))
             self.world.append(a((smn[0], smx[1], smn[2]), (smx[0], smx[1] + T, smx[2]), SKY))
         # falling off the bottom kills you
-        self.entity("trigger_hurt", {"spawnflags": 3, "damage": 100000, "damagetype": 0},
+        if not base:
+          self.entity("trigger_hurt", {"spawnflags": 3, "damage": 100000, "damagetype": 0},
                     [a(tuple(mins), (maxs[0], maxs[1], mins[2] + 48), "tools/toolstrigger")])
         # rain / snow fills the whole map
         if self.weather:
@@ -1303,16 +1313,21 @@ class Builder:
             sun_n = vstr(mul(fwd, 1 / (length(fwd) or 1)))
             if fwd[2] <= 0:
                 self.warn("The Sun node points down, so the sunlight comes from below the ground")
-        self.entity("light_environment", {"origin": vstr((0, 0, maxs[2] - 64)), "angles": "%s %s 0" % (num(pk), num(yaw)), "pitch": num(pk),
+        if not has("light_environment"):
+          self.entity("light_environment", {"origin": vstr((0, 0, maxs[2] - 64)), "angles": "%s %s 0" % (num(pk), num(yaw)), "pitch": num(pk),
                                           "_light": "%d %d %d %d" % (sun_rgb[0], sun_rgb[1], sun_rgb[2], round(sun_b * k)),
                                           "_ambient": "140 160 190 %d" % round(90 * k), "_lightHDR": "-1 -1 -1 1", "_ambientHDR": "-1 -1 -1 1"})
         v3 = lambda k, d: vstr(parse3(sky.get(k))) if sky.get(k) is not None else d
-        self.entity("env_skypaint", {"origin": vstr((0, 0, maxs[2] - 96)), "topcolor": v3("top", "0.2 0.5 1"), "bottomcolor": v3("bottom", "0.8 1 1"),
+        if not has("env_skypaint"):
+          self.entity("env_skypaint", {"origin": vstr((0, 0, maxs[2] - 96)), "topcolor": v3("top", "0.2 0.5 1"), "bottomcolor": v3("bottom", "0.8 1 1"),
                                      "suncolor": v3("sun", "0.2 0.1 0"), "duskcolor": v3("dusk", "1 0.2 0"), "duskintensity": num(sky.get("duskI", 1)),
                                      "duskscale": 1, "sunsize": num(sky.get("sunSize", 2)), "sunnormal": sun_n, "fadebias": 1, "hdrscale": 0.66,
                                      "drawstars": 1 if sky.get("stars") else 0, "starlayers": 2, "starscale": 0.5, "starfade": 1.5, "starspeed": 0.01,
                                      "startexture": "skybox/starfield"})
 
+        if base:
+            self.warn("Remix: your build was added to the original map. If the compile says LEAK, something you built sticks out of the original map's sky")
+            return merge_vmf(base, "".join(self.world), "".join(self.ents)), count
         vmf = ('versioninfo\n{\n\t"editorversion" "400"\n\t"editorbuild" "8000"\n\t"mapversion" "1"\n\t"formatversion" "100"\n\t"prefab" "0"\n}\n'
                "visgroups\n{\n}\nviewsettings\n{\n}\n"
                'world\n{\n\t"id" "1"\n\t"mapversion" "1"\n\t"classname" "worldspawn"\n\t"skyname" "%s"\n' % self.skyname() + '\t"maxpropscreenwidth" "-1"\n'
@@ -1330,9 +1345,38 @@ def load_save(path):
     return data
 
 
-def build_vmf(save, ground=False, image_info=None, mapname="map"):
-    """Returns (vmf_text, object_count, warnings, images_used, lua_data or None)."""
-    b = Builder(save, {"ground": ground, "map": mapname}, image_info)
+def merge_vmf(base, world, ents):
+    """Remix: put our brushes into the original map's world, and our entities after it.
+    Our ids are moved past the original's so nothing clashes."""
+    ids = [int(x) for x in re.findall(r'"id"\s+"(\d+)"', base)]
+    off = (max(ids) + 1) if ids else 1000000
+    shift = lambda t: re.sub(r'("id"\s+")(\d+)(")', lambda m: m.group(1) + str(int(m.group(2)) + off) + m.group(3), t)
+    m = re.search(r'(?mi)^\s*world\s*$', base) or re.search(r'(?i)\bworld\s*\{', base)
+    if not m:
+        raise ExportError("The original map's VMF has no world in it.")
+    i = base.index("{", m.start())
+    depth, j, quoted = 0, i, False
+    while j < len(base):
+        c = base[j]
+        if c == '"':
+            quoted = not quoted
+        elif not quoted:
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+        j += 1
+    if depth != 0:
+        raise ExportError("The original map's VMF looks broken (its world never ends).")
+    return base[:j] + shift(world) + base[j:].rstrip() + "\n" + shift(ents)
+
+
+def build_vmf(save, ground=False, image_info=None, mapname="map", base_text=None):
+    """Returns (vmf_text, object_count, warnings, images_used, lua_data or None).
+    base_text = the original map's VMF for remixes (your build goes into it)."""
+    b = Builder(save, {"ground": ground, "map": mapname, "base": base_text}, image_info)
     vmf, count = b.build()
     warns = [("%s  (x%d)" % (m, n)) if n > 1 else m for m, n in b.warns.items()]
     return vmf, count, warns, b.images_used, b.lua

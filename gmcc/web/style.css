@@ -211,3 +211,6 @@ pre { max-height: 200px; overflow: auto; background: #000; color: #c8c8c8; font:
 /* Save as VMF next to Compile; confirm text keeps its line breaks */
 .go { gap: 8px; align-items: center; }
 #cText { white-space: pre-line; word-break: break-word; }
+
+.remixrow { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+#remixBox { margin-top: 8px; line-height: 1.45; }
