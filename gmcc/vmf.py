@@ -27,8 +27,8 @@ def num(n):
 def vstr(v): return "%s %s %s" % (num(v[0]), num(v[1]), num(v[2]))
 # 3D skybox: same numbers as Map Creator's sh_sky3d.lua
 SKY_SCALE = 16
-SKY_MINS = (-2048.0, -2048.0, -256.0)
-SKY_MAXS = (2048.0, 2048.0, 768.0)
+SKY_MINS = (-1024.0, -1024.0, -256.0)
+SKY_MAXS = (1024.0, 1024.0, 768.0)
 
 
 def add(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
@@ -757,7 +757,9 @@ class Builder:
             if not cls.startswith("npc_"):
                 self.warn('The NPC "%s" might not exist outside Map Creator' % npc)
             count = max(1, self.pint(o, "count"))
-            kv = {"targetname": self.tname(o), "origin": vstr(pos), "angles": "0 %s 0" % num(ang[1]), "NPCType": cls, "MaxLiveChildren": count, "spawnflags": 0}
+            # (a bit off the floor: npc_maker won't spawn if its spot starts inside the ground)
+            kv = {"targetname": self.tname(o), "origin": vstr(add(pos, (0, 0, 12))), "angles": "0 %s 0" % num(ang[1]), "NPCType": cls, "MaxLiveChildren": count,
+                  "spawnflags": 0}
             if self.pbool(o, "auto"):
                 kv.update(StartDisabled=0, MaxNPCCount=count, SpawnFrequency=0.3)
             else:

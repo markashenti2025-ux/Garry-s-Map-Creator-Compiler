@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import gmod, vmf, vtf
 
-VERSION = "1.7.2"
+VERSION = "1.7.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 

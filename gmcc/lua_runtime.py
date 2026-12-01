@@ -25,8 +25,9 @@ local function find(id)
 	local t = ents.FindByName("mc_" .. id)
 	return t[1]
 end
-local function vec(v) if isvector(v) then return v end return Vector(0, 0, 0) end
-local function ang(a) if isangle(a) then return a end return Angle(0, 0, 0) end
+local function nums3(v) if istable(v) then return tonumber(v[1] or v.x or v.p) or 0, tonumber(v[2] or v.y) or 0, tonumber(v[3] or v.z or v.r) or 0 end local t = {} for n in tostring(v or ""):gmatch("[-%d%.eE+]+") do t[#t + 1] = tonumber(n) or 0 end return t[1] or 0, t[2] or 0, t[3] or 0 end
+local function vec(v) if isvector(v) then return v end if isangle(v) then return Vector(v.p, v.y, v.r) end return Vector(nums3(v)) end
+local function ang(a) if isangle(a) then return a end if isvector(a) then return Angle(a.x, a.y, a.z) end return Angle(nums3(a)) end
 
 -- dupe entities (thrusters, wheels, lamps, balloons, addon entities...)
 local nd = 0
@@ -246,8 +247,8 @@ for _, r in ipairs(data.ragdolls or {}) do
 		-- the pose from Map Creator's poser (every bone, relative to the root bone)
 		for _, b in ipairs(r.pose or {}) do
 			local ph = istable(b) and e:GetPhysicsObjectNum(tonumber(b[1]) or -1)
-			if IsValid(ph) and isvector(b[2]) and isangle(b[3]) then
-				local wp, wa = LocalToWorld(b[2], b[3], p, a)
+			if IsValid(ph) and b[2] and b[3] then
+				local wp, wa = LocalToWorld(vec(b[2]), ang(b[3]), p, a)
 				ph:EnableMotion(true) ph:SetPos(wp) ph:SetAngles(wa) ph:EnableMotion(not r.frozen)
 				if not r.frozen then ph:Wake() end
 			end
@@ -448,17 +449,28 @@ for _, c in ipairs(data.cuts or {}) do
 		cam:SetPos(vec(c.p))
 		cam:SetAngles(c.look and (vec(c.look) - vec(c.p)):Angle() or ang(c.a))
 		cam:Spawn()
-		cam:SetNoDraw(true)
+		-- invisible but still sent to players (SetNoDraw would stop it being sent, and the view never moved)
+		cam:SetRenderMode(RENDERMODE_TRANSCOLOR)
+		cam:SetColor(Color(255, 255, 255, 0))
+		cam:DrawShadow(false)
 		cam:SetNotSolid(true)
+		cam:SetMoveType(MOVETYPE_NONE)
+		GMCC_Cams = GMCC_Cams or {}
+		GMCC_Cams[cam] = true
 		local ps = who(c.who, act)
 		for _, p in ipairs(ps) do p:SetViewEntity(cam) if c.freeze then p:Freeze(true) end end
 		timer.Simple(tonumber(c.hold) or 4, function()
 			for _, p in ipairs(ps) do if IsValid(p) then p:SetViewEntity(p) if c.freeze then p:Freeze(false) end end end
-			if IsValid(cam) then cam:Remove() end
+			if IsValid(cam) then GMCC_Cams[cam] = nil cam:Remove() end
 			fireOut(c.name, act)
 		end)
 	end
 end
+
+-- what a cutscene camera sees has to be loaded for the players watching
+hook.Add("SetupPlayerVisibility", "GMCC_CutscenePVS", function()
+	for cam in pairs(GMCC_Cams or {}) do if IsValid(cam) then AddOriginToPVS(cam:GetPos()) end end
+end)
 
 -- jumpscares / overlays
 if #(data.overlays or {}) > 0 then
@@ -649,8 +661,9 @@ local MAP = "%MAP%"
 local raw = file.Read("gmcc/" .. MAP .. "_data.txt", "BSP") or file.Read("gmcc/" .. MAP .. "_data.txt", "GAME")
 local data = raw and util.JSONToTable(raw)
 if not data then return end
-local function vec(v) if isvector(v) then return v end return Vector(0, 0, 0) end
-local function ang(a) if isangle(a) then return a end return Angle(0, 0, 0) end
+local function nums3(v) if istable(v) then return tonumber(v[1] or v.x or v.p) or 0, tonumber(v[2] or v.y) or 0, tonumber(v[3] or v.z or v.r) or 0 end local t = {} for n in tostring(v or ""):gmatch("[-%d%.eE+]+") do t[#t + 1] = tonumber(n) or 0 end return t[1] or 0, t[2] or 0, t[3] or 0 end
+local function vec(v) if isvector(v) then return v end if isangle(v) then return Vector(v.p, v.y, v.r) end return Vector(nums3(v)) end
+local function ang(a) if isangle(a) then return a end if isvector(a) then return Angle(a.x, a.y, a.z) end return Angle(nums3(a)) end
 local function col(c, d) c = c or d return Color(c[1] or 255, c[2] or 255, c[3] or 255, c[4] or 255) end
 local function lw(o, v) return o.pos + o.ang:Forward() * v.x - o.ang:Right() * v.y + o.ang:Up() * v.z end
 
@@ -721,12 +734,13 @@ end
 local function renderInto(rt, origin, a, fov, clipN, clipD)
 	render.PushRenderTarget(rt.tex)
 	render.Clear(0, 0, 0, 255, true, true)
-	if clipN then render.PushCustomClipPlane(clipN, clipD) end
+	local oldClip
+	if clipN then oldClip = render.EnableClipping(true) render.PushCustomClipPlane(clipN, clipD) end
 	inRender = true
 	render.RenderView({ origin = origin, angles = a, fov = fov, aspect = 1, x = 0, y = 0, w = SIZE, h = SIZE,
 		drawviewmodel = false, drawhud = false, dopostprocess = false, drawmonitors = false, znear = 2 })
 	inRender = false
-	if clipN then render.PopCustomClipPlane() end
+	if clipN then render.PopCustomClipPlane() render.EnableClipping(oldClip) end
 	render.PopRenderTarget()
 end
 hook.Add("RenderScene", "GMCC_Surfaces", function(eye, eyeAng)
@@ -825,7 +839,7 @@ local function drawSurface(o, kind)
 end
 
 hook.Add("PostDrawOpaqueRenderables", "GMCC_Surfaces", function(depth, sky)
-	if sky then return end
+	if sky or inRender then return end
 	for _, m in ipairs(mirrors) do drawSurface(m, "mirror") end
 	for _, s in ipairs(screens) do drawSurface(s, "screen") end
 end)
